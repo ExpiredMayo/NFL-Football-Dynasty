@@ -1,0 +1,3097 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+        <meta http-equiv="pragma" content="no-cache"/>
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="viewport" content="width=480, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="theme-color" content="#070a12" />
+        <meta charset="utf-8"/>
+        <title>Retro Bowl · Football Dynasty</title>
+        <style>
+            :root {
+              --fd-bg:     #070a12;
+              --fd-bg-2:   #04060c;
+              --fd-panel:  #101a29;
+              --fd-line:   #1e2c40;
+              --fd-text:   #e9eff8;
+              --fd-muted:  #8397b3;
+              --fd-dim:    #5d7089;
+              --fd-accent: #3b82f6;
+              --fd-gold:   #e8b93f;
+              --fd-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI",
+                         Roboto, "Helvetica Neue", Arial, sans-serif;
+            }
+            html, body {
+              width: 100%;
+              height: 100%;
+              margin: 0px;
+              padding: 0px;
+              border: 0px;
+              background: var(--fd-bg);
+              color: var(--fd-text);
+              font-family: var(--fd-sans);
+              overflow: hidden;
+              overscroll-behavior: none;
+              -webkit-user-select: none;
+              user-select: none;
+              -webkit-tap-highlight-color: transparent;
+            }
+            [hidden] { display: none !important; }
+            /* landscape only: a phone held upright turns the game on its side */
+            @media (orientation: portrait) {
+              html { overflow: hidden; }
+              body {
+                position: fixed;
+                left: 0;
+                top: 0;
+                width: 100vh;
+                height: 100vw;
+                transform-origin: 0 0;
+                transform: translateX(100vw) rotate(90deg);
+              }
+            }
+            /* inside the franchise the game is a full-screen layer with its own bar */
+            body.embed #fd-bar { display: none; }
+            body.embed #fd-final { display: none !important; }
+            body.embed #fd-setup { z-index: 20; }
+
+            /*
+             * The game draws every screen for a 16:9 view, so its box keeps that
+             * shape and is centred inside the safe area of the browser view,
+             * with the Dynasty background filling the rest, in portrait as well
+             * as in landscape. A 16:9 box always matches the 16:9 view the game
+             * draws, so nothing is cropped or stretched, and the fit is pure
+             * CSS: no script has to run for it to follow a rotation.
+             */
+            #game-wrap, #fd-setup {
+              position: fixed;
+              inset: 0;
+              display: grid;
+              place-items: center;
+              container-type: size;
+            }
+            #game-wrap {
+              overflow: hidden;
+              background: var(--fd-bg);
+            }
+            #canvas {
+              display: block;
+              width: min(100%, calc(100vh * 16 / 9));
+              width: min(100%, calc(100cqh * 16 / 9));
+              aspect-ratio: 16 / 9;
+              height: auto;
+              background: #000;
+              /* The game draws pixel art and bitmap text; scaling it point
+                 sampled keeps both the menus and the match text crisp. */
+              image-rendering: optimizeSpeed;
+              image-rendering: pixelated;
+              -webkit-interpolation-mode: nearest-neighbor;
+              touch-action: none;
+              -webkit-touch-callout: none;
+              -webkit-user-select: none;
+              user-select: none;
+              outline: none;
+            }
+            /* Inside the franchise layer Retro Bowl owns the whole screen:
+               no letterbox around the 16:9 picture and no grid sizing that
+               can collapse the canvas in a phone WebView. */
+            body.embed #game-wrap { display: block; }
+            body.embed #canvas {
+              position: absolute;
+              top: 0;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              inset: 0;
+              width: 100%;
+              height: 100%;
+              aspect-ratio: auto;
+              max-width: none;
+              max-height: none;
+            }
+            /* the game is over: never show Retro Bowl's own recap screen */
+            body.embed.finishing #canvas { visibility: hidden; }
+            /* The runtime sizes its loading bar to the drawing buffer, which is
+               larger than the phone-sized box, so keep it out of the way. */
+            #loading_screen { display: none; }
+            div.gm4html5_div_class
+            {
+              margin: 0px;
+              padding: 0px;
+              border: 0px;
+            }
+            /* START - Login Dialog Box */
+            div.gm4html5_login
+            {
+                 padding: 20px;
+                 position: absolute;
+                 border: solid 2px #000000;
+                 background-color: #404040;
+                 color:#00ff00;
+                 border-radius: 15px;
+                 box-shadow: #101010 20px 20px 40px;
+            }
+            div.gm4html5_cancel_button
+            {
+                 float: right;
+            }
+            div.gm4html5_login_button
+            {
+                 float: left;
+            }
+            div.gm4html5_login_header
+            {
+                 text-align: center;
+            }
+            /* END - Login Dialog Box */
+
+            /* ============================================================
+               Football Dynasty shell over the game
+               ============================================================ */
+            #fd-bar {
+              position: fixed;
+              top: 0; left: 0; right: 0;
+              z-index: 40;
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              padding: calc(env(safe-area-inset-top, 0px) + 10px)
+                       calc(env(safe-area-inset-right, 0px) + 12px)
+                       0
+                       calc(env(safe-area-inset-left, 0px) + 12px);
+              pointer-events: none;
+            }
+            #fd-back {
+              pointer-events: auto;
+              display: inline-flex;
+              align-items: center;
+              gap: 6px;
+              padding: 7px 13px 7px 10px;
+              border: 1px solid var(--fd-line);
+              border-radius: 999px;
+              background: rgba(16, 26, 41, .9);
+              color: var(--fd-text);
+              text-decoration: none;
+              font-size: 12.5px;
+              font-weight: 800;
+              letter-spacing: -.01em;
+              box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+            }
+            #fd-back .chev {
+              color: var(--fd-gold);
+              font-size: 17px;
+              line-height: .8;
+              margin-top: -2px;
+            }
+            #fd-back:active { transform: scale(.97); }
+            #fd-tag {
+              margin-left: auto;
+              display: inline-flex;
+              align-items: center;
+              gap: 6px;
+              padding: 5px 10px;
+              border-radius: 999px;
+              border: 1px solid var(--fd-line);
+              background: rgba(7, 10, 18, .74);
+              color: var(--fd-muted);
+              font-size: 9.5px;
+              font-weight: 800;
+              letter-spacing: .18em;
+              text-transform: uppercase;
+            }
+            #fd-tag::before {
+              content: "";
+              width: 5px; height: 5px; border-radius: 50%;
+              background: var(--fd-gold);
+              box-shadow: 0 0 8px var(--fd-gold);
+            }
+
+            /* ---------- loading ---------- */
+            #fd-setup {
+              z-index: 30;
+              background: var(--fd-bg-2);
+            }
+            .fd-loading-simple {
+              width: min(100%, calc(100vh * 16 / 9));
+              width: min(100%, calc(100cqh * 16 / 9));
+              aspect-ratio: 16 / 9;
+              display: grid;
+              place-content: center;
+              justify-items: center;
+              gap: 10px;
+              background: var(--fd-bg-2);
+              color: var(--fd-muted);
+              font-size: 13px;
+              font-weight: 750;
+              letter-spacing: .04em;
+              text-align: center;
+            }
+            /* ---------- final ---------- */
+            #fd-final {
+              position: fixed;
+              inset: 0;
+              z-index: 50;
+              display: grid;
+              place-items: center;
+              padding: 24px;
+              background:
+                radial-gradient(circle at 50% 42%, rgba(59, 130, 246, .14), transparent 46%),
+                var(--fd-bg-2);
+            }
+            .fd-card {
+              width: min(100%, 340px);
+              padding: 20px 19px 18px;
+              border: 1px solid var(--fd-line);
+              border-radius: 20px;
+              background: linear-gradient(160deg, #101a29 0%, #0b1120 100%);
+              box-shadow: 0 22px 60px rgba(0, 0, 0, .62);
+              text-align: center;
+              animation: fdIn .28s cubic-bezier(.2, .7, .3, 1);
+            }
+            @keyframes fdIn {
+              from { transform: translateY(8px) scale(.985); }
+              to   { transform: translateY(0) scale(1); }
+            }
+            .fd-eyebrow {
+              font-size: 10px;
+              font-weight: 850;
+              letter-spacing: .16em;
+              text-transform: uppercase;
+              color: var(--fd-gold);
+              margin-bottom: 7px;
+            }
+            .fd-title {
+              margin: 0;
+              font-size: 21px;
+              font-weight: 860;
+              letter-spacing: -.03em;
+              line-height: 1.05;
+            }
+            .fd-copy {
+              margin: 7px 0 0;
+              color: var(--fd-muted);
+              font-size: 12.5px;
+              line-height: 1.45;
+            }
+            .fd-loader {
+              position: relative;
+              height: 4px;
+              margin: 18px auto 0;
+              width: 78%;
+              border-radius: 999px;
+              overflow: hidden;
+              background: var(--fd-line);
+            }
+            .fd-loader span {
+              position: absolute;
+              top: 0; bottom: 0;
+              width: 42%;
+              border-radius: inherit;
+              background: linear-gradient(90deg, transparent, var(--fd-accent), transparent);
+              animation: fdRun 1.15s ease-in-out infinite;
+            }
+            @keyframes fdRun {
+              from { left: -46%; }
+              to   { left: 104%; }
+            }
+            .fd-hint {
+              margin-top: 11px;
+              color: var(--fd-dim);
+              font-size: 10.5px;
+              letter-spacing: .02em;
+            }
+
+            /* ---------- final ---------- */
+            .fd-score {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              gap: 8px;
+              margin: 10px 0 1px;
+              font-variant-numeric: tabular-nums;
+            }
+            .fd-score b {
+              font-size: 33px;
+              font-weight: 880;
+              letter-spacing: -.045em;
+              line-height: 1;
+            }
+            .fd-score .fd-side {
+              font-size: 12px;
+              font-weight: 850;
+              letter-spacing: .06em;
+              color: var(--fd-muted);
+              min-width: 30px;
+            }
+            .fd-score .fd-dash { color: var(--fd-dim); font-size: 18px; margin-top: -2px; }
+            .fd-names {
+              color: var(--fd-muted);
+              font-size: 11.5px;
+              line-height: 1.4;
+              margin-bottom: 16px;
+            }
+            .fd-actions {
+              display: grid;
+              gap: 8px;
+              margin-top: 4px;
+            }
+            .fd-btn {
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              min-height: 42px;
+              padding: 0 15px;
+              border: 1px solid var(--fd-line);
+              border-radius: 12px;
+              background: rgba(255, 255, 255, .03);
+              color: var(--fd-text);
+              font-family: inherit;
+              font-size: 13.5px;
+              font-weight: 820;
+              letter-spacing: -.01em;
+              text-decoration: none;
+            }
+            .fd-btn.primary {
+              border-color: rgba(59, 130, 246, .6);
+              background: linear-gradient(150deg, var(--fd-accent), #1d4ed8 82%);
+              color: #fff;
+              box-shadow: 0 10px 26px -10px rgba(59, 130, 246, .85);
+            }
+            .fd-btn:active { transform: scale(.985); }
+
+            /* ---------- scorer portrait (bottom left) ---------- */
+            #fd-scorer {
+              position: fixed;
+              left: calc(env(safe-area-inset-left, 0px) + 10px);
+              bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+              z-index: 60;
+              pointer-events: none;
+            }
+            .fd-scorer-card {
+              display: flex;
+              align-items: center;
+              gap: 7px;
+              padding: 5px;
+              border: 1px solid rgba(255, 255, 255, .16);
+              border-radius: 11px;
+              background: linear-gradient(150deg, rgba(12, 20, 34, .94), rgba(5, 8, 14, .96));
+              box-shadow: 0 12px 30px rgba(0, 0, 0, .6);
+              animation: fdScorerIn .22s ease-out;
+            }
+            .fd-scorer-pic {
+              position: relative;
+              width: 52px;
+              height: 52px;
+              flex: 0 0 auto;
+              display: grid;
+              place-items: center;
+              overflow: hidden;
+              border-radius: 9px;
+              border: 2px solid var(--fd-accent);
+              background: linear-gradient(155deg, #1b2a42, #0a1220);
+              color: #fff;
+              font-size: 16px;
+              font-weight: 900;
+              letter-spacing: -.02em;
+            }
+            .fd-scorer-pic.has-shot {
+              background: linear-gradient(175deg, #e9eef5, #b4c0cf);
+              color: #0b1220;
+            }
+            .fd-scorer-initials {
+              position: absolute;
+              inset: 0;
+              display: grid;
+              place-items: center;
+            }
+            .fd-scorer-photo {
+              position: absolute;
+              inset: 0;
+              z-index: 2;
+              width: 100%;
+              height: 100%;
+              object-fit: cover;
+              object-position: center top;
+              display: block;
+              opacity: 0;
+              transition: opacity .16s ease;
+            }
+            .fd-scorer-photo.is-loaded { opacity: 1; }
+            .fd-scorer-photo[hidden] { display: none; }
+            .fd-scorer-info {
+              display: flex;
+              flex-direction: column;
+              min-width: 0;
+              max-width: 90px;
+              padding-right: 3px;
+            }
+            .fd-scorer-kind {
+              font-size: 7.5px;
+              font-weight: 900;
+              letter-spacing: .14em;
+              text-transform: uppercase;
+              color: var(--fd-gold);
+              line-height: 1.3;
+            }
+            .fd-scorer-name {
+              font-size: 12px;
+              font-weight: 850;
+              letter-spacing: -.015em;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              max-width: 90px;
+            }
+            .fd-scorer-meta {
+              font-size: 8.5px;
+              font-weight: 750;
+              color: var(--fd-muted);
+              letter-spacing: .03em;
+              white-space: nowrap;
+              overflow: hidden;
+              text-overflow: ellipsis;
+              max-width: 90px;
+            }
+            @keyframes fdScorerIn {
+              from { opacity: 0; transform: translateY(8px) scale(.96); }
+              to   { opacity: 1; transform: none; }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+              * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+            }
+        </style>
+    </head>
+
+    <body>
+        <div class="gm4html5_div_class" id="gm4html5_div_id">
+            <div id="game-wrap">
+                <canvas id="canvas" width="480" height="270">
+                    <p>Your browser doesn't support HTML5 canvas.</p>
+                </canvas>
+            </div>
+        </div>
+
+        <div id="fd-bar">
+            <a id="fd-back" href="../index.html">
+                <span class="chev">‹</span>
+                <span>Football Dynasty</span>
+            </a>
+            <div id="fd-tag">Retro Bowl</div>
+        </div>
+
+        <div id="fd-setup">
+            <div class="fd-loading-simple">
+                <span id="fd-status" role="status">Loading Retro Bowl…</span>
+                <button class="fd-btn" id="fd-retry" type="button" hidden>Retry</button>
+            </div>
+        </div>
+
+        <div id="fd-final" hidden>
+            <div class="fd-card">
+                <div class="fd-eyebrow">Final</div>
+                <div class="fd-score" id="fd-score">—</div>
+                <div class="fd-names" id="fd-names"></div>
+                <div class="fd-actions">
+                    <button class="fd-btn primary" id="fd-again" type="button">Play again</button>
+                    <a class="fd-btn" href="../index.html">Back to Football Dynasty</a>
+                </div>
+            </div>
+        </div>
+
+        <div id="fd-scorer" hidden>
+            <div class="fd-scorer-card">
+                <span class="fd-scorer-pic" id="fd-scorer-pic">
+                    <span class="fd-scorer-initials" id="fd-scorer-initials"></span>
+                    <img class="fd-scorer-photo" id="fd-scorer-photo" alt="" decoding="async"
+                         referrerpolicy="no-referrer" hidden>
+                </span>
+                <span class="fd-scorer-info">
+                    <span class="fd-scorer-kind" id="fd-scorer-kind"></span>
+                    <span class="fd-scorer-name" id="fd-scorer-name"></span>
+                    <span class="fd-scorer-meta" id="fd-scorer-meta"></span>
+                </span>
+            </div>
+        </div>
+
+        <script>
+            // Let the franchise show this page's loader without waiting for assets.
+            if (window.parent !== window) {
+                document.body.classList.add('embed');
+                window.parent.postMessage({ type: 'fd-rb-shell' }, window.location.origin);
+            }
+
+            (function () {
+                var canvas = document.getElementById('canvas');
+
+                // Reset only the temporary Retro Bowl career, not the Dynasty save.
+                try {
+                    localStorage.removeItem('MadeinGameMakerStudio2.0.savedata.ini');
+                    localStorage.removeItem('MadeinGameMakerStudio2.0.savedata_backup.ini');
+                } catch (e) {}
+
+                // iOS WebViews keep a new AudioContext suspended until a
+                // gesture. Retro Bowl's asset loader waits for every sound
+                // to report a decode result, and its sound handler returns
+                // early while the context is not running, so the loading
+                // screen would never end. Keep the context reporting
+                // "running" and make sure a decode that stalls (the export's
+                // OGG sounds cannot be decoded by iOS) still reports back.
+                (function () {
+                    var contexts = [];
+                    function closeAudio() {
+                        for (var i = 0; i < contexts.length; i++) {
+                            try {
+                                var c = contexts[i];
+                                if (c && typeof c.close === 'function') c.close();
+                            } catch (e) {}
+                        }
+                        contexts.length = 0;
+                    }
+                    // iOS keeps a page's audio contexts alive after its frame
+                    // is gone and allows only a few: hand them back when this
+                    // game ends so the next one has one to load with.
+                    window.__fdTeardown = closeAudio;
+                    window.addEventListener('pagehide', closeAudio);
+                    function readyContext(ctx) {
+                        try {
+                            Object.defineProperty(ctx, 'state', {
+                                configurable: true,
+                                get: function () { return 'running'; },
+                            });
+                        } catch (e) {}
+                        try {
+                            if (typeof ctx.resume === 'function') {
+                                var resume = ctx.resume.bind(ctx);
+                                ctx.resume = function () {
+                                    try { resume(); } catch (e) {}
+                                    return Promise.resolve();
+                                };
+                            }
+                        } catch (e) {}
+                        try {
+                            var rawDecode = ctx.decodeAudioData;
+                            ctx.decodeAudioData = function (data, success, error) {
+                                var done = false;
+                                var finish = function (fn, value) {
+                                    if (done) return;
+                                    done = true;
+                                    try { if (typeof fn === 'function') fn(value); } catch (e) {}
+                                };
+                                // a decode that never calls back must not
+                                // hold the game on its loading screen
+                                setTimeout(function () { finish(error, new Error('audio timeout')); }, 350);
+                                if (typeof rawDecode !== 'function') {
+                                    finish(error, new Error('audio unavailable'));
+                                    return Promise.resolve();
+                                }
+                                try {
+                                    var result = rawDecode.call(ctx, data,
+                                        function (buffer) { finish(success, buffer); },
+                                        function (err) { finish(error, err); });
+                                    if (result && typeof result.then === 'function') {
+                                        result.then(
+                                            function (buffer) { finish(success, buffer); },
+                                            function (err) { finish(error, err); }
+                                        );
+                                    }
+                                } catch (e) {
+                                    setTimeout(function () { finish(error, e); }, 0);
+                                }
+                                return Promise.resolve();
+                            };
+                        } catch (e) {}
+                        return ctx;
+                    }
+                    function wrap(name) {
+                        var Raw = window[name];
+                        if (typeof Raw !== 'function') return;
+                        var Wrapped = function () {
+                            var ctx = null;
+                            try {
+                                ctx = new (Function.prototype.bind.apply(
+                                    Raw, [null].concat(Array.prototype.slice.call(arguments))
+                                ))();
+                            } catch (e) {
+                                try { ctx = new Raw(); } catch (e2) {}
+                            }
+                            if (!ctx) {
+                                // no context left to give: free the oldest and ask again
+                                try {
+                                    var old = contexts.shift();
+                                    if (old && typeof old.close === 'function') old.close();
+                                } catch (e) {}
+                                try { ctx = new Raw(); } catch (e3) {}
+                            }
+                            if (ctx) contexts.push(ctx);
+                            return ctx ? readyContext(ctx) : ctx;
+                        };
+                        Wrapped.prototype = Raw.prototype;
+                        try { window[name] = Wrapped; } catch (e) {}
+                    }
+                    wrap('AudioContext');
+                    wrap('webkitAudioContext');
+                    try {
+                        var play = HTMLMediaElement.prototype.play;
+                        HTMLMediaElement.prototype.play = function () {
+                            try {
+                                var p = play.call(this);
+                                if (p && typeof p.catch === 'function') p.catch(function () {});
+                            } catch (e) {}
+                            return Promise.resolve();
+                        };
+                    } catch (e) {}
+                }());
+
+                // Retro Bowl writes its play set-up to the console before
+                // every snap; a console write is slow on a phone, so keep it
+                // quiet.
+                try { console.log = function () {}; } catch (e) {}
+
+                // The export's crowd sounds are in a format this browser cannot
+                // decode; the failed promises are harmless but loud. Keep them
+                // from reaching the browser as unhandled errors.
+                window.addEventListener('unhandledrejection', function (event) {
+                    event.preventDefault();
+                });
+
+                // The export asks the browser to go fullscreen when a game starts,
+                // and the app's browser closes when that happens. Keep every page
+                // in the app's browser instead.
+                function noFullscreen() {
+                    return Promise.resolve();
+                }
+                var targets = [Element.prototype, document.documentElement];
+                for (var i = 0; i < targets.length; i++) {
+                    var target = targets[i];
+                    if (!target) continue;
+                    if (target.requestFullscreen) target.requestFullscreen = noFullscreen;
+                    if (target.webkitRequestFullScreen) target.webkitRequestFullScreen = noFullscreen;
+                    if (target.webkitRequestFullscreen) target.webkitRequestFullscreen = noFullscreen;
+                    if (target.mozRequestFullScreen) target.mozRequestFullScreen = noFullscreen;
+                    if (target.msRequestFullscreen) target.msRequestFullscreen = noFullscreen;
+                }
+                document.addEventListener('webkitfullscreenchange', function () {
+                    if (document.webkitFullscreenElement) {
+                        try { document.webkitExitFullscreen(); } catch (e) {}
+                    }
+                });
+
+                if (!('ontouchstart' in window)) return;
+
+                /*
+                 * The game steps once per animation frame, and it asks for its
+                 * next frame only after it has finished a step. This page loads
+                 * before the game, so wrapping requestAnimationFrame here gives
+                 * an exact count of the steps the game has run - which is what
+                 * the tap below has to wait for.
+                 */
+                var frames = 0;
+                var rawFrame = window.requestAnimationFrame
+                    || window.webkitRequestAnimationFrame;
+                if (rawFrame) {
+                    var step = function (callback) {
+                        return rawFrame.call(window, callback);
+                    };
+                    window.requestAnimationFrame = function (callback) {
+                        frames++;  // the game finished a step and wants another
+                        return step(callback);
+                    };
+                    window.webkitRequestAnimationFrame = window.requestAnimationFrame;
+                }
+
+                var SWIPE = 24;       // pixels before a drag counts as a swipe
+                var HOLD_TRIES = 60;  // times a held press is checked
+                var down = null;
+                var start = null;
+                var swipe = 0;
+                var pressed = null;  // the tap waiting for its release
+                var pressFrame = 0;
+                var releaseTimer = 0;
+
+                function send(type, x, y, buttons) {
+                    var event = new MouseEvent(type, {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window,
+                        button: 0,
+                        buttons: buttons,
+                        clientX: x,
+                        clientY: y
+                    });
+                    canvas.dispatchEvent(event);
+                }
+
+                // The match reads its running moves and its throw aim from the
+                // arrow keys, so each swipe is sent as the matching arrow.
+                function arrow(type, code) {
+                    var names = {37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown'};
+                    var event = new KeyboardEvent(type, {
+                        bubbles: true,
+                        cancelable: true,
+                        key: names[code],
+                        code: names[code]
+                    });
+                    try {
+                        Object.defineProperty(event, 'keyCode', { get: function () { return code; } });
+                    } catch (e) {}
+                    try {
+                        Object.defineProperty(event, 'which', { get: function () { return code; } });
+                    } catch (e) {}
+                    window.dispatchEvent(event);
+                }
+
+                function cancelRelease() {
+                    if (releaseTimer) {
+                        clearTimeout(releaseTimer);
+                        releaseTimer = 0;
+                    }
+                }
+
+                // A press left down on the game would block the next click.
+                function releaseNow() {
+                    cancelRelease();
+                    if (!pressed) return;
+                    var point = pressed;
+                    pressed = null;
+                    send('mouseup', point.x, point.y, 0);
+                }
+
+                function begin(x, y) {
+                    releaseNow();
+                    if (swipe) {
+                        arrow('keyup', swipe);
+                        swipe = 0;
+                    }
+                    down = { x: x, y: y };
+                    start = { x: x, y: y };
+                    send('mousemove', x, y, 0);
+                    send('mousedown', x, y, 1);
+                }
+
+                function move(x, y) {
+                    if (!down) return;
+                    down.x = x;
+                    down.y = y;
+                    send('mousemove', x, y, 1);
+
+                    if (swipe) return;
+                    var dx = x - start.x;
+                    var dy = y - start.y;
+                    if (Math.max(Math.abs(dx), Math.abs(dy)) <= SWIPE) return;
+                    if (Math.abs(dx) > Math.abs(dy)) {
+                        swipe = dx > 0 ? 39 : 37;
+                    } else {
+                        swipe = dy > 0 ? 40 : 38;
+                    }
+                    arrow('keydown', swipe);
+                }
+
+                function end() {
+                    if (swipe) {
+                        arrow('keyup', swipe);
+                        swipe = 0;
+                    }
+                    if (!down) return;
+                    var point = down;
+                    down = null;
+                    start = null;
+                    pressed = point;
+
+                    /*
+                     * A button clicks only when the game has run a frame with the
+                     * pointer down and then another with it up. A quick tap does
+                     * both inside a single frame, so the game never saw the press
+                     * and the fourth-down buttons ignored it. So the release
+                     * waits until the game really has run a frame, and time alone
+                     * releases it if frames stop, so a click is never lost.
+                     */
+                    pressFrame = frames;
+                    var tried = 0;
+                    (function releaseWhenSeen() {
+                        releaseTimer = 0;
+                        if (!pressed) return;
+                        if (frames > pressFrame) {
+                            releaseNow();
+                            return;
+                        }
+                        if (++tried > HOLD_TRIES) {
+                            releaseNow();
+                            return;
+                        }
+                        releaseTimer = setTimeout(releaseWhenSeen, 16);
+                    }());
+                }
+
+                canvas.addEventListener('touchstart', function (event) {
+                    event.preventDefault();
+                    var touch = event.changedTouches[0];
+                    if (touch && !down) begin(touch.clientX, touch.clientY);
+                }, { passive: false });
+
+                canvas.addEventListener('touchmove', function (event) {
+                    event.preventDefault();
+                    var touch = event.changedTouches[0];
+                    if (touch) move(touch.clientX, touch.clientY);
+                }, { passive: false });
+
+                function finish(event) {
+                    event.preventDefault();
+                    end();
+                }
+
+                canvas.addEventListener('touchend', finish, { passive: false });
+                canvas.addEventListener('touchcancel', finish, { passive: false });
+            }());
+        </script>
+
+        <script defer src="html5game/RetroBowl.js?v=2"></script>
+
+        <script>
+            function configureRetroBowl() {
+                var canvas = document.getElementById('canvas');
+
+                /*
+                 * The game lays its screens out for the window it is handed: it
+                 * reads window.innerWidth / innerHeight through _tV() / _vV() and
+                 * picks a view and a drawing buffer from their ratio. On a phone
+                 * held upright the ratio is portrait, so the game built a
+                 * portrait view and this page's 16:9 box then squashed it -
+                 * cropped and stretched at once. Reporting a 16:9 window keeps
+                 * every room, menus and match alike, on the view it was drawn for.
+                 */
+                window._tV = function () { return 960; };
+                window._vV = function () { return 540; };
+
+                /*
+                 * Turning a finger or pointer into the game's own coordinates.
+                 *
+                 * The export maps a click with
+                 *
+                 *     gameX = (pointerX - box.left) * viewWidth / (box.right - box.left)
+                 *
+                 * and it fills that box from the drawing buffer, not from the
+                 * size the canvas is shown at. A room resizes the buffer - the
+                 * match draws into one twice the size of its view - and from then
+                 * on every click landed at half the place it was made: on empty
+                 * field beside the fourth-down buttons instead of on them, while
+                 * the menus, whose buffer equals their view, kept working.
+                 *
+                 * Mapping against the box really on screen fixes the pointer on
+                 * every screen, whatever size the buffer has been given.
+                 */
+                function screenBox() {
+                    var rect = canvas.getBoundingClientRect();
+                    var width = (window._ys1 > 0) ? window._ys1 : rect.width;
+                    var height = (window._vs1 > 0) ? window._vs1 : rect.height;
+                    return {
+                        left: rect.left,
+                        top: rect.top,
+                        viewW: width,
+                        viewH: height,
+                        cssW: rect.width || 1,
+                        cssH: rect.height || 1
+                    };
+                }
+
+                function pointerX(device) {
+                    var x = (device === 0) ? window._vb1
+                        : (window._kb1 && window._kb1[device] ? window._kb1[device].x : 0);
+                    var box = screenBox();
+                    return Math.floor((x - box.left) * box.viewW / box.cssW);
+                }
+
+                function pointerY(device) {
+                    var y = (device === 0) ? window._wb1
+                        : (window._kb1 && window._kb1[device] ? window._kb1[device].y : 0);
+                    var box = screenBox();
+                    return Math.floor((y - box.top) * box.viewH / box.cssH);
+                }
+
+                if (typeof window._ZA === 'function') window._ZA = pointerX;
+                if (typeof window._0B === 'function') window._0B = pointerY;
+            }
+        </script>
+
+        <script>
+            /*
+             * The stripped exhibition.
+             *
+             * Retro Bowl's own start-up is a franchise: a career, a season,
+             * a schedule, a front office. Football Dynasty needs one game out
+             * of it, so this page answers the game's own screens:
+             *
+             *   - on the "new career" screen (obj_details), action 26 builds a
+             *     career behind the scenes and opens the game's home screen;
+             *   - there the franchise's matchup replaces the career's own
+             *     fixture, with the user's real players on the roster;
+             *   - the game's pre-match screen (room 14) is opened at the stage
+             *     its Play button plays from, and action 25 starts the match.
+             *
+             * From there the player only ever sees the field. When the match is
+             * over the page covers Retro Bowl's franchise screens with its own
+             * final score and two ways out: play again (a fresh page, a fresh
+             * game) or back to the Football Dynasty menu.
+             */
+            (function () {
+                var setup = document.getElementById('fd-setup');
+                var status = document.getElementById('fd-status');
+                var retry = document.getElementById('fd-retry');
+                var final = document.getElementById('fd-final');
+                var scoreEl = document.getElementById('fd-score');
+                var namesEl = document.getElementById('fd-names');
+                var again = document.getElementById('fd-again');
+
+                var params = new URLSearchParams(window.location.search);
+                var embedded = window.parent !== window;
+                // The preview rewrites the address without its query, so the
+                // swap alone is what says the franchise opened this page.
+                var franchise = embedded || params.get('play') === '1';
+                var setupData = null;
+                if (franchise) {
+                    try { setupData = JSON.parse(localStorage.getItem('fd_rb_setup')); } catch (e) {}
+                }
+                if (embedded) document.body.classList.add('embed');
+                var setupTeams = null;
+                var userTeamId = -1;
+                var franchiseUserIsHome = true;
+                var scorer = {
+                    el: document.getElementById('fd-scorer'),
+                    card: null,
+                    pic: document.getElementById('fd-scorer-pic'),
+                    photo: document.getElementById('fd-scorer-photo'),
+                    initials: document.getElementById('fd-scorer-initials'),
+                    kind: document.getElementById('fd-scorer-kind'),
+                    name: document.getElementById('fd-scorer-name'),
+                    meta: document.getElementById('fd-scorer-meta'),
+                    timer: 0,
+                    seq: 0,
+                    registry: [],
+                    recentTd: [],
+                    carrier: { away: null, home: null },
+                    lastScore: { away: 0, home: 0 },
+                    lastScoreAt: 0,
+                    userSide: 'home',
+                    userLineupSpecs: [],
+                };
+                if (scorer.el) scorer.card = scorer.el.querySelector('.fd-scorer-card');
+
+                var state = 'boot';
+                var deadline = 0;
+                var started = false;
+                var applied = false;
+                var setupTries = 0;
+                var seenMatch = false;
+                var goneAt = 0;
+                var last = { away: 0, home: 0, awayPlayers: [], homePlayers: [] };
+                var timer = 0;
+                // Retro Bowl's suppress_difficulty: higher plays easier. Low
+                // values make every opposing defender faster and fresher, so
+                // it stays neutral here: the game is balanced on the real
+                // ratings, tight coverage and smarter defense instead.
+                var NEUTRAL_DIFFICULTY = 0;
+                var difficulty = NEUTRAL_DIFFICULTY;
+                // The franchise's two real lineups, kept for the players
+                // Retro Bowl itself did not give an identity to
+                var userLineup = [];
+                var awayLineup = [];
+                var userUid = 0;
+                var opponentUid = 0;
+                // The franchise's quarter length, in minutes (1..15), so a
+                // game runs 4..60 minutes. Retro Bowl plays 2:00 quarters.
+                var gameLength = 2;
+                var quarterSeconds = 120;
+                var lastQuarter = 0;
+                var rememberTick = 0;
+                var mapPool = { user: null, away: null };
+                var labelCache = {};
+
+                function setQuarterClock(ctl, first) {
+                    if (!ctl) return;
+                    var q = Number(ctl._NE) || 1;
+                    if (first || q !== lastQuarter) {
+                        lastQuarter = q;
+                        ctl._VD = Math.floor(quarterSeconds / 60);
+                        ctl._WD = quarterSeconds % 60;
+                    }
+                }
+
+                var DEADLINE = { boot: 90000, career: 30000, prematch: 20000, kickoff: 30000 };
+                var lastTap = 0;
+                var taps = 0;
+
+                // Phone WebViews can compute a percentage-height canvas in a
+                // grid as zero. Give the canvas an explicit full-screen box
+                // before the loading cover goes away.
+                function fitCanvas() {
+                    try {
+                        var c = document.getElementById('canvas');
+                        if (!c) return;
+                        if (embedded) {
+                            c.style.position = 'absolute';
+                            c.style.top = '0';
+                            c.style.left = '0';
+                            c.style.right = '0';
+                            c.style.bottom = '0';
+                            c.style.inset = '0';
+                            c.style.width = '100%';
+                            c.style.height = '100%';
+                            c.style.maxWidth = 'none';
+                            c.style.maxHeight = 'none';
+                            c.style.aspectRatio = 'auto';
+                        }
+                        c.hidden = false;
+                        c.style.visibility = 'visible';
+                        c.style.display = 'block';
+                    } catch (e) {}
+                }
+
+                // Some builds rest on the splash until the field is touched.
+                function tapCanvas() {
+                    var canvas = document.getElementById('canvas');
+                    var box = canvas.getBoundingClientRect();
+                    var spots = [[0.5, 0.5], [0.5, 0.8], [0.5, 0.25], [0.25, 0.5], [0.75, 0.5]];
+                    var spot = spots[taps % spots.length];
+                    var x = box.left + box.width * spot[0];
+                    var y = box.top + box.height * spot[1];
+                    try {
+                        canvas.dispatchEvent(new MouseEvent('mousemove', {
+                            bubbles: true, cancelable: true, view: window, clientX: x, clientY: y,
+                        }));
+                        canvas.dispatchEvent(new MouseEvent('mousedown', {
+                            bubbles: true, cancelable: true, view: window, button: 0, buttons: 1,
+                            clientX: x, clientY: y,
+                        }));
+                        canvas.dispatchEvent(new MouseEvent('mouseup', {
+                            bubbles: true, cancelable: true, view: window, button: 0, buttons: 0,
+                            clientX: x, clientY: y,
+                        }));
+                    } catch (e) {}
+                }
+
+                function advance(next) {
+                    state = next;
+                    deadline = Date.now() + (DEADLINE[next] || 8000);
+                }
+
+                function launchFailed(error) {
+                    if (state === 'over' || state === 'failed') return;
+                    var reason = String((error && error.message) || error || 'Unknown error');
+                    console.warn('Retro Bowl startup (' + state + '):', error);
+                    state = 'failed';
+                    clearInterval(timer);
+                    timer = 0;
+                    status.textContent = 'Couldn’t start Retro Bowl.';
+                    status.dataset.reason = reason;
+                    retry.hidden = false;
+                    // the franchise gives a failed start a fresh frame
+                    try {
+                        if (window.parent && window.parent !== window) {
+                            window.parent.postMessage(
+                                { type: 'fd-rb-failed', reason: reason }, window.location.origin);
+                        }
+                    } catch (e) {}
+                    try { scorerHide(); } catch (e) {}
+                }
+
+                document.addEventListener('visibilitychange', function () {
+                    // hidden time must not eat the deadline: the game stops
+                    // stepping while the app is in the background
+                    if (!started) return;
+                    if (!document.hidden && state !== 'failed' && state !== 'over') advance(state);
+                });
+                retry.addEventListener('click', function () { window.location.reload(); });
+
+                function list(object) {
+                    try {
+                        if (typeof window._8l !== 'function') return [];
+                        var found = window._8l(object);
+                        return found && found.length ? found : [];
+                    } catch (e) {
+                        return [];
+                    }
+                }
+
+                function master() {
+                    var found = list(42);
+                    return found.length ? found[0] : null;
+                }
+
+                function act(id, instance) {
+                    var action = window._72 && window._72._F2[id];
+                    if (typeof action !== 'function') throw new Error('Missing Retro Bowl action ' + id);
+                    action(instance, instance);
+                }
+
+                function teamName(team, fallback) {
+                    return String(window._il(team, 'name') || fallback);
+                }
+
+                function abbrOf(team) {
+                    return String(window._il(team, 'tla') || '');
+                }
+
+                function escapeHtml(value) {
+                    return String(value).replace(/[&<>"']/g, function (c) {
+                        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                    });
+                }
+
+                function getNum(master, key) {
+                    try { return Number(master && master[key]) || 0; } catch (e) { return 0; }
+                }
+
+                function hexColor(hex) {
+                    var s = String(hex || '').replace('#', '');
+                    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+                    if (!/^[0-9a-fA-F]{6}$/.test(s)) return '$ffffff';
+                    return '$' + s.toLowerCase();
+                }
+
+                function statsOf(mast) {
+                    var out = [];
+                    try {
+                        // Retro Bowl keeps the user's roster on the master
+                        var roster = mast && mast._Um;
+                        if (!roster || typeof window._el !== 'function') return out;
+                        var n = window._el(roster);
+                        for (var i = 0; i < n; i++) {
+                            var p = window._hl(roster, i);
+                            var num = function (k) {
+                                try { return Number(window._il(p, k)) || 0; } catch (e) { return 0; }
+                            };
+                            out.push({
+                                id: String(window._il(p, 'dynasty_id') || ''),
+                                fname: String(window._il(p, 'fname') || ''),
+                                lname: String(window._il(p, 'lname') || ''),
+                                jersey: num('jersey'),
+                                position: num('position'),
+                                overall: num('dynasty_overall'),
+                                rating: num('rating'),
+                                attempts: num('stat_attempts'),
+                                complete: num('stat_complete'),
+                                yards: num('stat_yards'),
+                                longest: num('stat_longest'),
+                                touchdowns: num('stat_touchdowns'),
+                                fumbles: num('stat_fumbles'),
+                                ints: num('stat_int'),
+                                sacks: num('stat_sacks'),
+                                tackles: num('stat_tackles'),
+                                rushAtt: num('stat_rush_attempts'),
+                                rushYds: num('stat_rush_yards'),
+                                rushLongest: num('stat_rush_longest'),
+                                rushTD: num('stat_rush_touchdowns'),
+                            });
+                        }
+                    } catch (e) {}
+                    return out;
+                }
+
+                function newPlayerMap() {
+                    // A Retro Bowl player is a ds_map. Creating one directly is
+                    // instant; Retro Bowl's own s_create_player reads the name
+                    // files and rolls attributes for every player, which costs
+                    // most of a second per call on a phone and made the game
+                    // look stuck while the franchise roster was installed.
+                    if (typeof window._Dq === 'function' && typeof window._vl === 'function') {
+                        var p = window._Dq();
+                        if (p != null && p >= 0) return p;
+                    }
+                    return null;
+                }
+
+                function setPlayer(p, spec, teamId) {
+                    // Both clubs play at their real ratings: no speed or
+                    // stamina handicap is applied to either side.
+                    var strength = Number(spec.strength) || 1;
+                    var stamina = Math.max(1, Math.min(10, Number(spec.stamina) || 1));
+                    var fields = {
+                        fname: spec.fname || '', lname: spec.lname || '',
+                        position: Number(spec.rbPos) || 1,
+                        age: Number(spec.age) || 25, attitude: Number(spec.attitude) || 85,
+                        rating: Number(spec.rating) || 1, contract: 2, teamid: teamId,
+                        condition: 100, resting: 0, injury_week: 0, signed_year: 0,
+                        flash_time: 0, xp: 0, xp_level: Number(spec.rating) || 1, xp_gain: 0,
+                        trait: 0, jersey: Number(spec.jersey) || 0,
+                        dynasty_id: spec.id || '', dynasty_pos: spec.pos || '',
+                        dynasty_overall: Number(spec.overall) || 0,
+                        speed: Number(spec.speed) || 1, strength: strength,
+                        skill: Number(spec.skill) || 1,
+                        stamina: stamina,
+                        max_speed: Number(spec.speed) || 1, max_strength: strength,
+                        max_skill: Number(spec.skill) || 1,
+                        max_stamina: stamina,
+                        salary: 1, creditcost: 0, skill_points: 0,
+                        outtrade_pick: 0, intrade_pick: 0, meetingdone: 0,
+                    };
+                    for (var key in fields) {
+                        if (Object.prototype.hasOwnProperty.call(fields, key)) window._vl(p, key, fields[key]);
+                    }
+                    // Retro Bowl's own skin tone (0 darkest, 1 medium, 2 light),
+                    // so each real player looks like their real counterpart
+                    var skin = spec.skin === null || spec.skin === undefined ? NaN : Number(spec.skin);
+                    if (Number.isInteger(skin) && skin >= 0 && skin <= 2) {
+                        window._vl(p, 'skin', skin);
+                    }
+                    var zeros = ['stat_attempts', 'stat_complete', 'stat_yards', 'stat_longest',
+                        'stat_touchdowns', 'stat_fumbles', 'stat_int', 'stat_sacks', 'stat_tackles',
+                        'stat_rush_attempts', 'stat_rush_yards', 'stat_rush_longest', 'stat_rush_touchdowns',
+                        'season_games', 'season_attempts', 'season_complete', 'season_yards', 'season_longest',
+                        'season_touchdowns', 'season_fumbles', 'season_int', 'season_sacks', 'season_tackles',
+                        'season_rush_attempts', 'season_rush_yards', 'season_rush_longest',
+                        'season_rush_touchdowns', 'career_games', 'career_attempts', 'career_complete',
+                        'career_yards', 'career_longest', 'career_touchdowns', 'career_fumbles', 'career_int',
+                        'career_sacks', 'career_tackles', 'career_rush_attempts', 'career_rush_yards',
+                        'career_rush_longest', 'career_rush_touchdowns'];
+                    for (var z = 0; z < zeros.length; z++) window._vl(p, zeros[z], 0);
+                }
+
+                function setTeamLook(team, side) {
+                    var fields = {
+                        name: side.fullName || teamName(team, side.abbr),
+                        name_sub13: side.name || window._il(team, 'name_sub13'),
+                        tla: side.abbr || abbrOf(team),
+                        colhelmet: hexColor(side.colors && side.colors.primary),
+                        colshirt: hexColor(side.colors && side.colors.primary),
+                        colpants: hexColor(side.colors && side.colors.secondary),
+                        coltertiary: hexColor(side.colors && side.colors.accent),
+                        offense: Math.max(1, Math.min(10, Number(side.offense) || 5)),
+                        defense: Math.max(1, Math.min(10, Number(side.defense) || 5)),
+                    };
+                    Object.keys(fields).forEach(function (key) { window._vl(team, key, fields[key]); });
+                }
+
+                function replaceRoster(mast, players, teamId) {
+                    var created = players.map(function (spec) {
+                        var p = newPlayerMap();
+                        if (p == null) p = window._48(mast, mast, Number(spec.rbPos) || 1, 0, 1, 10);
+                        if (p == null) throw new Error('Invalid Retro Bowl player');
+                        setPlayer(p, spec, teamId);
+                        if (window._il(p, 'position') == null) throw new Error('Invalid Retro Bowl player');
+                        return p;
+                    });
+                    window._8s(mast._Um);
+                    for (var i = 0; i < created.length; i++) window._Cl(mast._Um, created[i]);
+                    if (window._el(mast._Um) !== created.length) throw new Error('Roster not installed');
+                }
+
+                function findTeam(teamList, side) {
+                    // GameMaker stores team maps as numeric handles. A handle
+                    // is not the club's uid; read the uid through ds_map_find_value.
+                    var fallback = null;
+                    for (var i = 0; i < window._el(teamList); i++) {
+                        var map = window._hl(teamList, i);
+                        var rawUid = window._il(map, 'uid');
+                        if (rawUid == null || rawUid === '') continue;
+                        var uid = Number(rawUid);
+                        if (!Number.isInteger(uid) || uid !== i) continue;
+                        var team = { map: map, uid: uid };
+                        if (teamName(map, '') === side.rbName) return team;
+                        if (side.rbUid != null && uid === Number(side.rbUid)) fallback = team;
+                    }
+                    return fallback;
+                }
+
+                function setFixture(listId, home, away, userFixture) {
+                    var fixture = window._Dq();
+                    window._vl(fixture, 'week', 1);
+                    window._vl(fixture, 'away_team', away.uid);
+                    window._vl(fixture, 'home_team', home.uid);
+                    window._vl(fixture, 'away_score', -1);
+                    window._vl(fixture, 'home_score', -1);
+                    if (userFixture) window._vl(fixture, 'human_win', 'unplayed');
+                    // _8s empties a list in place; _Fl destroys its handle.
+                    if (listId == null) {
+                        listId = window._yl();
+                    } else {
+                        window._8s(listId);
+                    }
+                    window._Cl(listId, fixture);
+                    if (window._hl(listId, 0) !== fixture) throw new Error('Fixture not installed');
+                    return listId;
+                }
+
+                function applySetup(mast, data) {
+                    if (!data || !data.home || !data.away) throw new Error('Missing franchise matchup');
+                    var home = findTeam(mast._Bm, data.home);
+                    var away = findTeam(mast._Bm, data.away);
+                    if (!home || !away || home.uid === away.uid) throw new Error('Invalid franchise matchup');
+                    var userIsHome = data.userTeam !== 'away';
+                    var user = userIsHome ? home : away;
+                    var opponent = userIsHome ? away : home;
+                    userTeamId = user.uid;
+                    var players = (userIsHome ? data.home : data.away).players;
+                    if (!Array.isArray(players) || !players.length) throw new Error('Missing franchise lineup');
+                    mapPool.user = null;
+                    mapPool.away = null;
+                    labelCache = {};
+                    replaceRoster(mast, players, user.uid);
+                    // the opponent's real starters, kept for the players on
+                    // its side (Retro Bowl only identifies the user's)
+                    var opponentPlayers = (userIsHome ? data.away : data.home).players;
+                    userLineup = players;
+                    awayLineup = Array.isArray(opponentPlayers) ? opponentPlayers : [];
+                    userUid = user.uid;
+                    opponentUid = opponent.uid;
+                    setTeamLook(home.map, data.home);
+                    setTeamLook(away.map, data.away);
+
+                    mast._Fm = user.uid;
+                    mast._Dm = user.map;
+                    mast._Gm = Number(window._il(user.map, 'conference'));
+                    mast._Hm = Number(window._il(user.map, 'division'));
+                    mast._6R = userIsHome ? 1 : 0;
+                    franchiseUserIsHome = userIsHome;
+                    scorer.userSide = userIsHome ? 'home' : 'away';
+                    scorer.registry = [];
+                    scorer.recentTd = [];
+                    scorer.carrier = { away: null, home: null };
+                    scorer.userLineupSpecs = [];
+                    scorer.lastScoreAt = 0;
+                    var wanted = Number(data.difficulty);
+                    difficulty = Number.isFinite(wanted)
+                        ? Math.max(-5, Math.min(10, wanted))
+                        : NEUTRAL_DIFFICULTY;
+                    mast._wt = difficulty;
+                    // the franchise's quarter length: 1..15 minutes each
+                    var length = Number(data.gameLength);
+                    gameLength = Number.isFinite(length) ? Math.min(15, Math.max(1, length)) : 2;
+                    quarterSeconds = Math.round(gameLength * 60);
+                    lastQuarter = 0;
+                    mast._Nl = 1;
+                    mast._Zn = 4;
+                    // Pre-match and kickoff read the user's fixtures. The
+                    // post-match simulation reads the league schedule instead.
+                    mast._Im = setFixture(mast._Im, home, away, true);
+                    mast._ip = setFixture(mast._ip, home, away, false);
+                    setupTeams = {
+                        home: home.map, away: away.map,
+                        userUid: user.uid, userIsHome: userIsHome,
+                    };
+                }
+
+                function rememberField(mast) {
+                    try {
+                        var controller = list(48)[0];
+                        if (controller && controller._BE) {
+                            last.away = Number(controller._BE[0]) || last.away;
+                            last.home = Number(controller._BE[1]) || last.home;
+                        }
+                        var pair = (mast && mast._Cm) || (controller && controller._Cm);
+                        if (pair && pair[0] != null && pair[1] != null) {
+                            last.awayName = teamName(pair[0], 'Away');
+                            last.homeName = teamName(pair[1], 'Home');
+                            last.awayAbbr = abbrOf(pair[0]);
+                            last.homeAbbr = abbrOf(pair[1]);
+                            // the user's roster carries the game's stats
+                            last.awayPlayers = statsOf(mast);
+                            last.homePlayers = statsOf(mast);
+                        }
+                        if (mast) {
+                            last.userYards = getNum(mast._Ct, 0);
+                            last.userTds = getNum(mast._Dt, 0);
+                            last.userInts = getNum(mast._Et, 0);
+                            last.userSacks = getNum(mast._Ft, 0);
+                            last.oppYards = getNum(mast, '_dv');
+                            last.oppTds = getNum(mast, '_ev');
+                            last.oppSacks = getNum(mast, '_fv');
+                            last.oppInts = getNum(mast, '_gv');
+                        }
+                    } catch (e) {}
+                }
+
+                var POSITION_TAGS = {
+                    1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB',
+                    8: 'DB', 9: 'DB', 10: 'K', 11: 'P',
+                };
+
+                function scorerCssHex(value, fallback) {
+                    var s = String(value || '').trim();
+                    if (/^#[0-9a-fA-F]{3}$/.test(s)) {
+                        return '#' + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2)
+                            + s.charAt(3) + s.charAt(3);
+                    }
+                    if (/^#[0-9a-fA-F]{6}$/.test(s)) return s;
+                    return fallback;
+                }
+
+                // Retro Bowl team maps store colours in GameMaker's $bbggrr form.
+                function scorerGmColor(value, fallback) {
+                    var s = String(value || '').trim();
+                    if (/^\$[0-9a-fA-F]{6}$/.test(s)) {
+                        return '#' + s.charAt(5) + s.charAt(6) + s.charAt(3) + s.charAt(4)
+                            + s.charAt(1) + s.charAt(2);
+                    }
+                    return scorerCssHex(s, fallback);
+                }
+
+                function scorerStat(map, key) {
+                    try { return Number(window._il(map, key)) || 0; } catch (e) { return 0; }
+                }
+
+                function scorerSpecFromMap(map) {
+                    if (map == null || map === -4 || typeof window._il !== 'function') return null;
+                    var pos = Number(window._il(map, 'position')) || 1;
+                    var skin = window._il(map, 'skin');
+                    skin = skin === null || skin === undefined || skin === '' ? NaN : Number(skin);
+                    return {
+                        fname: String(window._il(map, 'fname') || ''),
+                        lname: String(window._il(map, 'lname') || ''),
+                        jersey: Number(window._il(map, 'jersey')) || 0,
+                        pos: POSITION_TAGS[pos] || '',
+                        rbPos: pos,
+                        overall: Number(window._il(map, 'dynasty_overall'))
+                            || Number(window._il(map, 'overall')) || 0,
+                        skin: skin === 0 || skin === 1 || skin === 2 ? skin : undefined,
+                        headshot: null,
+                    };
+                }
+
+                function scorerCurrentUserSide(mast) {
+                    if (setupData && setupData.userTeam) {
+                        return setupData.userTeam === 'away' ? 'away' : 'home';
+                    }
+                    try {
+                        var pair = mast && mast._Cm;
+                        var mine = mast && mast._Dm;
+                        if (pair && mine != null) {
+                            if (mine === pair[0]) return 'away';
+                            if (mine === pair[1]) return 'home';
+                        }
+                    } catch (e) {}
+                    return franchiseUserIsHome ? 'home' : 'away';
+                }
+
+                function scorerTeamFromSetup(sideKey) {
+                    var side = setupData && setupData[sideKey];
+                    if (!side) return null;
+                    return {
+                        key: sideKey,
+                        fullName: side.fullName || side.name || side.abbr || '',
+                        abbr: side.abbr || '',
+                        colors: {
+                            primary: scorerCssHex(side.colors && side.colors.primary, '#1d4ed8'),
+                            secondary: scorerCssHex(side.colors && side.colors.secondary, '#cbd5e1'),
+                            accent: scorerCssHex(side.colors && side.colors.accent, '#e8b93f'),
+                        },
+                        lineup: Array.isArray(side.players) ? side.players : [],
+                    };
+                }
+
+                function scorerTeamFromGame(mast, sideKey) {
+                    var idx = sideKey === 'away' ? 0 : 1;
+                    var map = null;
+                    try { if (mast && mast._Cm && mast._Cm[idx] != null) map = mast._Cm[idx]; }
+                    catch (e) {}
+                    var info = {
+                        key: sideKey,
+                        fullName: sideKey === 'away' ? 'Away' : 'Home',
+                        abbr: '',
+                        colors: { primary: '#1d4ed8', secondary: '#cbd5e1', accent: '#e8b93f' },
+                        lineup: [],
+                    };
+                    if (map && typeof window._il === 'function') {
+                        try {
+                            var nm = String(window._il(map, 'name') || '');
+                            var sub = String(window._il(map, 'name_sub13') || '');
+                            var tla = String(window._il(map, 'tla') || '');
+                            info.fullName = sub || nm || tla || info.fullName;
+                            info.abbr = tla;
+                            info.colors.primary = scorerGmColor(window._il(map, 'colhelmet'),
+                                info.colors.primary);
+                            info.colors.secondary = scorerGmColor(window._il(map, 'colpants'),
+                                info.colors.secondary);
+                            info.colors.accent = scorerGmColor(window._il(map, 'coltertiary'),
+                                info.colors.accent);
+                        } catch (e) {}
+                    }
+                    return info;
+                }
+
+                function scorerRosterSpecs(mast) {
+                    var out = [];
+                    try {
+                        if (!mast || !mast._Um || typeof window._el !== 'function') return out;
+                        var n = window._el(mast._Um);
+                        for (var i = 0; i < n; i++) {
+                            var spec = scorerSpecFromMap(window._hl(mast._Um, i));
+                            if (spec) out.push(spec);
+                        }
+                    } catch (e) {}
+                    return out;
+                }
+
+                function scorerTeamContext(mast, sideKey) {
+                    var side = scorerTeamFromSetup(sideKey) || scorerTeamFromGame(mast, sideKey);
+                    if ((!side.lineup || !side.lineup.length)
+                        && sideKey === scorerCurrentUserSide(mast)) {
+                        if (!scorer.userLineupSpecs.length) {
+                            scorer.userLineupSpecs = scorerRosterSpecs(mast);
+                        }
+                        side.lineup = scorer.userLineupSpecs;
+                    }
+                    return side;
+                }
+
+                function scorerFindMap(map) {
+                    for (var i = 0; i < scorer.registry.length; i++) {
+                        if (scorer.registry[i].map === map) return scorer.registry[i];
+                    }
+                    return null;
+                }
+
+                function scorerRegisterMap(map, sideKey, spec, team) {
+                    if (map == null || map === -4 || typeof map !== 'number') return;
+                    var existing = scorerFindMap(map);
+                    if (existing) {
+                        if (!existing.spec && spec) existing.spec = spec;
+                        if (spec && spec.headshot && (!existing.spec || !existing.spec.headshot)) {
+                            existing.spec = spec;
+                        }
+                        if (!existing.team && team) existing.team = team;
+                        return;
+                    }
+                    if (!spec) spec = scorerSpecFromMap(map);
+                    if (!spec) return;
+                    scorer.registry.push({
+                        map: map,
+                        sideKey: sideKey,
+                        spec: spec,
+                        team: team,
+                        td: scorerStat(map, 'stat_touchdowns'),
+                        rtd: scorerStat(map, 'stat_rush_touchdowns'),
+                    });
+                }
+
+                function scorerRegisterRoster(mast) {
+                    var sideKey = scorerCurrentUserSide(mast);
+                    scorer.userSide = sideKey;
+                    var team = scorerTeamContext(mast, sideKey);
+                    var specs = team.lineup && team.lineup.length
+                        ? team.lineup : scorerRosterSpecs(mast);
+                    if (!specs.length) return;
+                    try {
+                        if (!mast || !mast._Um || typeof window._el !== 'function') return;
+                        var n = window._el(mast._Um);
+                        for (var i = 0; i < n; i++) {
+                            var map = window._hl(mast._Um, i);
+                            scorerRegisterMap(map, sideKey,
+                                specs[i] || scorerSpecFromMap(map), team);
+                        }
+                    } catch (e) {}
+                }
+
+                function scorerCurrentScore(mast) {
+                    try {
+                        if (mast && mast._cv && mast._cv.length >= 2) {
+                            return {
+                                away: Math.max(0, Number(mast._cv[0]) || 0),
+                                home: Math.max(0, Number(mast._cv[1]) || 0),
+                            };
+                        }
+                        var ctl = list(48)[0];
+                        if (ctl && ctl._BE && ctl._BE.length >= 2) {
+                            return {
+                                away: Math.max(0, Number(ctl._BE[0]) || 0),
+                                home: Math.max(0, Number(ctl._BE[1]) || 0),
+                            };
+                        }
+                    } catch (e) {}
+                    return { away: scorer.lastScore.away, home: scorer.lastScore.home };
+                }
+
+                function scorerScanStats() {
+                    var now = Date.now();
+                    for (var i = 0; i < scorer.registry.length; i++) {
+                        var entry = scorer.registry[i];
+                        var td = scorerStat(entry.map, 'stat_touchdowns');
+                        var rtd = scorerStat(entry.map, 'stat_rush_touchdowns');
+                        if (entry.td == null) {
+                            entry.td = td;
+                            entry.rtd = rtd;
+                            continue;
+                        }
+                        var dTd = td - entry.td;
+                        var dRtd = rtd - entry.rtd;
+                        entry.td = td;
+                        entry.rtd = rtd;
+                        if (dTd > 0 || dRtd > 0) {
+                            scorer.recentTd.push({
+                                sideKey: entry.sideKey,
+                                spec: entry.spec,
+                                team: entry.team,
+                                map: entry.map,
+                                dTd: Math.max(0, dTd),
+                                dRtd: Math.max(0, dRtd),
+                                at: now,
+                            });
+                            if (scorer.recentTd.length > 24) scorer.recentTd.shift();
+                        }
+                    }
+                }
+
+                function scorerTrackCarrier(mast) {
+                    var ball = null;
+                    try { ball = window.global && window.global._SA; } catch (e) {}
+                    if (!ball) return;
+                    var holderId = Number(ball._HA);
+                    if (!Number.isFinite(holderId) || holderId < 0) return;
+                    var ballState = Number(ball._WA);
+                    if (!Number.isFinite(ballState) || ballState === 0) return;
+                    var instances;
+                    try { instances = list(49); } catch (e) { return; }
+                    for (var i = 0; i < instances.length; i++) {
+                        var inst = instances[i];
+                        if (!inst || Number(inst.id) !== holderId) continue;
+                        var map = inst._Bl;
+                        if (map == null || map === -4) break;
+                        var sideKey = inst._LB ? scorer.userSide
+                            : (scorer.userSide === 'home' ? 'away' : 'home');
+                        var team = scorerTeamContext(mast, sideKey);
+                        var entry = scorerFindMap(map);
+                        var spec = entry && entry.spec ? entry.spec : scorerSpecFromMap(map);
+                        if (!spec) break;
+                        scorer.carrier[sideKey] = {
+                            map: map, spec: spec, team: team, at: Date.now(),
+                        };
+                        if (!entry) scorerRegisterMap(map, sideKey, spec, team);
+                        break;
+                    }
+                }
+
+                function scorerKicker(team) {
+                    var lineup = team && team.lineup ? team.lineup : [];
+                    for (var i = 0; i < lineup.length; i++) {
+                        var spec = lineup[i];
+                        if (Number(spec.rbPos) === 10 || spec.pos === 'K' || spec.pos === 'P') {
+                            return spec;
+                        }
+                    }
+                    return scorerFallback(team, 'k');
+                }
+
+                function scorerFallback(team, mode) {
+                    var lineup = team && team.lineup ? team.lineup : [];
+                    var wanted = mode === 'k' ? [10] : mode === 'rush' ? [2, 1] : [4, 3, 2, 1];
+                    for (var w = 0; w < wanted.length; w++) {
+                        for (var i = 0; i < lineup.length; i++) {
+                            if ((Number(lineup[i].rbPos) || 0) === wanted[w]) return lineup[i];
+                        }
+                    }
+                    var skills = [];
+                    for (var j = 0; j < lineup.length; j++) {
+                        var rp = Number(lineup[j].rbPos) || 0;
+                        if (rp === 1 || rp === 2 || rp === 3 || rp === 4) skills.push(lineup[j]);
+                    }
+                    if (skills.length) {
+                        var pick = (team.__fdPick || 0) % skills.length;
+                        team.__fdPick = pick + 1;
+                        return skills[pick];
+                    }
+                    return {
+                        fname: '',
+                        lname: team && (team.fullName || team.abbr) ? (team.fullName || team.abbr) : 'Player',
+                        jersey: 0,
+                        rbPos: mode === 'k' ? 10 : 2,
+                        pos: mode === 'k' ? 'K' : 'RB',
+                        overall: 0,
+                        skin: 2,
+                        headshot: null,
+                    };
+                }
+
+                function scorerTouchdown(sideKey, team, now) {
+                    var after = scorer.lastScoreAt || 0;
+                    var matching = [];
+                    for (var i = 0; i < scorer.recentTd.length; i++) {
+                        var entry = scorer.recentTd[i];
+                        if (entry.used || entry.sideKey !== sideKey) continue;
+                        if (entry.at < after || now - entry.at > 3500) continue;
+                        matching.push(entry);
+                    }
+                    var rush = null;
+                    for (var r = 0; r < matching.length; r++) {
+                        var e = matching[r];
+                        if (e.dRtd > 0 && (!rush || e.dRtd > rush.dRtd)) rush = e;
+                    }
+                    var catchTd = null;
+                    for (var c = 0; c < matching.length; c++) {
+                        var e2 = matching[c];
+                        if (e2.dTd <= 0) continue;
+                        if (!catchTd) { catchTd = e2; continue; }
+                        var e2Qb = Number(e2.spec.rbPos) === 1 ? 1 : 0;
+                        var catchQb = Number(catchTd.spec.rbPos) === 1 ? 1 : 0;
+                        if (e2.dTd > catchTd.dTd
+                            || (e2.dTd === catchTd.dTd && e2Qb < catchQb)) catchTd = e2;
+                    }
+                    var scorerEntry = rush || catchTd;
+                    if (scorerEntry) {
+                        for (var u = 0; u < matching.length; u++) matching[u].used = true;
+                        return { spec: scorerEntry.spec, team: scorerEntry.team || team };
+                    }
+                    var carrier = scorer.carrier[sideKey];
+                    if (carrier && carrier.spec && carrier.at >= after && now - carrier.at < 3500) {
+                        return { spec: carrier.spec, team: carrier.team || team };
+                    }
+                    return { spec: scorerFallback(team, 'td'), team: team };
+                }
+
+                function scorerShow(spec, team, kind) {
+                    if (!scorer.el || !spec || !team) return;
+                    var first = String(spec.fname || '').trim();
+                    var last = String(spec.lname || '').trim();
+                    var name = (first + ' ' + last).trim();
+                    if (!name) name = team.fullName || team.abbr || 'Player';
+                    var pos = POSITION_TAGS[Number(spec.rbPos)] || spec.pos || '';
+                    var jersey = Number(spec.jersey) > 0 ? '#' + Number(spec.jersey) : '';
+                    var overall = Number(spec.overall) > 0 ? String(Number(spec.overall)) : '';
+                    var meta = [];
+                    if (jersey) meta.push(jersey);
+                    if (pos) meta.push(pos);
+                    if (overall) meta.push(overall);
+                    if (team.abbr) meta.push(team.abbr);
+                    scorer.kind.textContent = kind || '';
+                    scorer.name.textContent = name;
+                    scorer.meta.textContent = meta.join(' · ');
+                    var initials = '';
+                    if (first) initials += first.charAt(0);
+                    if (last) initials += last.charAt(0);
+                    if (!initials) initials = (team.abbr || 'FD').slice(0, 2);
+                    scorer.initials.textContent = initials.toUpperCase();
+                    scorer.initials.style.visibility = '';
+                    var primary = scorerCssHex(team.colors && team.colors.primary, '#1d4ed8');
+                    var secondary = scorerCssHex(team.colors && team.colors.secondary, '#cbd5e1');
+                    scorer.pic.style.borderColor = primary;
+                    var shot = typeof spec.headshot === 'string' ? spec.headshot.trim() : '';
+                    if (shot && /^http:\/\//i.test(shot)) shot = shot.replace(/^http:\/\//i, 'https://');
+                    if (shot.startsWith('//')) shot = 'https:' + shot;
+                    var photo = scorer.photo;
+                    photo.onload = null;
+                    photo.onerror = null;
+                    photo.classList.remove('is-loaded');
+                    photo.hidden = true;
+                    try { photo.removeAttribute('src'); } catch (e) {}
+                    if (shot && (/^https?:\/\//i.test(shot) || shot.charAt(0) === '/')) {
+                        scorer.pic.classList.add('has-shot');
+                        scorer.pic.style.background = 'linear-gradient(175deg, #e9eef5, #b4c0cf)';
+                        scorer.pic.style.color = '#0b1220';
+                        photo.hidden = false;
+                        photo.onload = function () {
+                            photo.classList.add('is-loaded');
+                            scorer.initials.style.visibility = 'hidden';
+                        };
+                        photo.onerror = function () {
+                            photo.classList.remove('is-loaded');
+                            photo.hidden = true;
+                            scorer.initials.style.visibility = '';
+                        };
+                        photo.src = shot;
+                    } else {
+                        scorer.pic.classList.remove('has-shot');
+                        scorer.pic.style.background =
+                            'linear-gradient(155deg, ' + primary + ', ' + secondary + ')';
+                        scorer.pic.style.color = '#fff';
+                    }
+                    scorer.el.hidden = false;
+                    if (scorer.card) {
+                        scorer.card.style.animation = 'none';
+                        void scorer.card.offsetWidth;
+                        scorer.card.style.animation = '';
+                    }
+                    window.clearTimeout(scorer.timer);
+                    scorer.timer = window.setTimeout(function () { scorer.el.hidden = true; }, 4600);
+                }
+
+                function scorerHide() {
+                    window.clearTimeout(scorer.timer);
+                    scorer.timer = 0;
+                    if (scorer.el) scorer.el.hidden = true;
+                }
+
+                function scorerHandleScore(sideKey, points, mast) {
+                    var now = Date.now();
+                    var team = scorerTeamContext(mast, sideKey);
+                    var kind = '';
+                    var spec = null;
+                    if (points >= 6) {
+                        var td = scorerTouchdown(sideKey, team, now);
+                        spec = td.spec;
+                        team = td.team || team;
+                        kind = 'Touchdown';
+                    } else if (points === 3) {
+                        spec = scorerKicker(team);
+                        kind = 'Field goal';
+                    } else if (points === 1) {
+                        spec = scorerKicker(team);
+                        kind = 'Extra point';
+                    } else if (points === 2) {
+                        var two = scorerTouchdown(sideKey, team, now);
+                        spec = two.spec;
+                        team = two.team || team;
+                        kind = '2-point play';
+                    }
+                    scorer.lastScoreAt = now;
+                    if (!spec) return;
+                    scorer.seq++;
+                    var seq = scorer.seq;
+                    scorerShow(spec, team, kind);
+                    if (points === 7 || points === 8) {
+                        var extraTeam = team;
+                        var extraKind = points === 7 ? 'Extra point' : '2-point play';
+                        var extraSpec = points === 7
+                            ? scorerKicker(extraTeam) : scorerFallback(extraTeam, 'td');
+                        window.setTimeout(function () {
+                            if (seq !== scorer.seq) return;
+                            if (state === 'over' || state === 'failed' || document.hidden) return;
+                            if (extraSpec) scorerShow(extraSpec, extraTeam, extraKind);
+                        }, 1700);
+                    }
+                }
+
+                function scorerTrack(mast) {
+                    if (state === 'over' || state === 'failed') return;
+                    scorer.userSide = scorerCurrentUserSide(mast);
+                    scorerScanStats();
+                    scorerTrackCarrier(mast);
+                    var score = scorerCurrentScore(mast);
+                    var dAway = score.away - scorer.lastScore.away;
+                    var dHome = score.home - scorer.lastScore.home;
+                    if (dAway > 0) scorerHandleScore('away', dAway, mast);
+                    if (dHome > 0) scorerHandleScore('home', dHome, mast);
+                    scorer.lastScore = score;
+                }
+
+                function scorerReset(mast) {
+                    scorer.userSide = scorerCurrentUserSide(mast);
+                    scorer.registry = [];
+                    scorer.recentTd = [];
+                    scorer.carrier = { away: null, home: null };
+                    scorer.userLineupSpecs = [];
+                    scorer.lastScore = scorerCurrentScore(mast);
+                    scorer.lastScoreAt = Date.now();
+                    scorerHide();
+                    scorerRegisterRoster(mast);
+                }
+
+                // The name Retro Bowl shows in the bottom left when a player
+                // carries the ball, for every player on the field.
+                function labelName(map) {
+                    var first = String(window._il(map, 'fname') || '');
+                    var last = String(window._il(map, 'lname') || '');
+                    if (!first && !last) return '';
+                    var pos = Number(window._il(map, 'position')) || 0;
+                    var tag = POSITION_TAGS[pos] || '';
+                    var initial = first ? first.charAt(0).toUpperCase() + '.' : '';
+                    return initial + last + (tag ? ' [' + tag + ']' : '');
+                }
+
+                function labelPlayers(mast) {
+                    if (!mast || typeof window._8l !== 'function') return;
+                    var instances;
+                    try { instances = window._8l(49); } catch (e) { return; }
+                    if (!instances || !instances.length) return;
+                    // Build the extra Retro Bowl players once per game. The
+                    // field's player objects are made anew before every snap,
+                    // so creating them here again would stutter every play.
+                    if (!mapPool.user && !mapPool.away) buildMapPool(mast);
+                    var userSide = scorerCurrentUserSide(mast);
+                    var opponentSide = userSide === 'home' ? 'away' : 'home';
+                    var userTeam = scorerTeamContext(mast, userSide);
+                    var opponentTeam = scorerTeamContext(mast, opponentSide);
+                    // The game gives a Retro Bowl identity only to the player
+                    // it picked for the play, and only on the user's side.
+                    // Keep those and name them.
+                    for (var i = 0; i < instances.length; i++) {
+                        var inst = instances[i];
+                        if (!inst || inst._bl || !inst._cl) continue;
+                        var side = inst._LB ? 'user' : 'away';
+                        var sideKey = side === 'user' ? userSide : opponentSide;
+                        var team = side === 'user' ? userTeam : opponentTeam;
+                        var map = inst._Bl;
+                        if (map && map !== -4 && typeof map === 'number') {
+                            if (inst.__fdMap !== map) {
+                                inst.__fdMap = map;
+                                scorerRegisterMap(map, sideKey, null, team);
+                            }
+                            var label = cachedLabel(map);
+                            if (label && inst._hI !== label) inst._hI = label;
+                        }
+                    }
+                    // Every other player on the field keeps their real
+                    // franchise counterpart too, so their name shows in the
+                    // bottom left when they carry the ball.
+                    for (var j = 0; j < instances.length; j++) {
+                        var inst2 = instances[j];
+                        if (!inst2 || inst2._bl || !inst2._cl) continue;
+                        if (inst2._Bl && inst2._Bl !== -4) continue;
+                        var side2 = inst2._LB ? 'user' : 'away';
+                        var sideKey2 = side2 === 'user' ? userSide : opponentSide;
+                        var team2 = side2 === 'user' ? userTeam : opponentTeam;
+                        var pool = side2 === 'user' ? mapPool.user : mapPool.away;
+                        if (!pool || !pool.length) continue;
+                        var want = Number(inst2._jB) || 0;
+                        var chosen = null;
+                        // the pool's player at the same position first
+                        for (var k = 0; k < pool.length && !chosen; k++) {
+                            var entry = pool[k];
+                            if (entry.rbPos === want || (want === 9 && entry.rbPos === 8)
+                                || (want === 11 && entry.rbPos === 10)) chosen = entry;
+                        }
+                        if (!chosen) {
+                            inst2.__fdSlot = ((inst2.__fdSlot || 0) + 1) % pool.length;
+                            chosen = pool[inst2.__fdSlot];
+                        }
+                        inst2._Bl = chosen.map;
+                        if (inst2.__fdMap !== chosen.map) {
+                            inst2.__fdMap = chosen.map;
+                            scorerRegisterMap(chosen.map, sideKey2, chosen.spec || null, team2);
+                        }
+                        if (inst2._hI !== chosen.label) inst2._hI = chosen.label;
+                    }
+                }
+
+                function buildMapPool(mast) {
+                    var make = function (lineup, teamId, sideKey, team) {
+                        return lineup.map(function (spec) {
+                            var rbPos = Number(spec.rbPos) || 1;
+                            var p = newPlayerMap();
+                            if (p == null) p = window._48(mast, mast, rbPos, 0, 1, 10);
+                            setPlayer(p, spec, teamId);
+                            scorerRegisterMap(p, sideKey, spec, team);
+                            var label = labelName(p);
+                            labelCache[String(p)] = label;
+                            return { map: p, label: label, rbPos: Number(spec.rbPos) || 0, spec: spec };
+                        });
+                    };
+                    var userSide = scorerCurrentUserSide(mast);
+                    var opponentSide = userSide === 'home' ? 'away' : 'home';
+                    mapPool.user = make(userLineup, userUid, userSide,
+                        scorerTeamContext(mast, userSide));
+                    mapPool.away = make(awayLineup, opponentUid, opponentSide,
+                        scorerTeamContext(mast, opponentSide));
+                }
+
+                /* ------------------------------------------------------------
+                   FAIR PLAY AND SMART DEFENSE
+
+                   Retro Bowl's own difficulty dial (suppress_difficulty)
+                   makes every opposing defender faster and fresher as it
+                   goes down. It stays neutral here: the game is balanced on
+                   what the players actually are, and the difficulty comes
+                   from how well the defense plays instead:
+
+                     - every player moves at the speed and stamina his
+                       ratings give him, on both teams, and carries the same
+                       number of stiff arms and spins;
+                     - the ball carrier keeps his top speed instead of
+                       slowly tiring while defenders chase at full pace;
+                     - defensive backs and linebackers play sticky man
+                       coverage with inside leverage and safety help, and
+                       break on the ball as soon as it is thrown;
+                     - in big situations (third and fourth down, the red
+                       zone, the two-minute drill and a one-score fourth
+                       quarter) wrap-up tackles complete far more reliably;
+                     - once a runner is past the defense, the chase is a
+                       real foot race: no hidden extra speed to catch him.
+                   ------------------------------------------------------------ */
+
+                var tuned = { installed: false };
+                var possession = { user: null, at: 0 };
+                var aiPlay = { id: null };
+
+                function clampTen(v) {
+                    return Math.max(1, Math.min(10, Number(v) || 1));
+                }
+
+                function roleClassOf(jB) {
+                    if (jB === 1) return 'QB';
+                    if (jB === 2) return 'RB';
+                    if (jB === 3) return 'TE';
+                    if (jB === 4) return 'WR';
+                    if (jB === 5) return 'OL';
+                    if (jB === 6) return 'DL';
+                    if (jB === 7) return 'LB';
+                    if (jB === 8 || jB === 9) return 'DB';
+                    if (jB === 10 || jB === 11) return 'K';
+                    return '';
+                }
+
+                function roleRbPos(kind) {
+                    return {
+                        QB: 1, RB: 2, TE: 3, WR: 4, OL: 5,
+                        DL: 6, LB: 7, DB: 8, K: 10,
+                    }[kind] || 0;
+                }
+
+                function sideForPlayer(inst) {
+                    if (!setupData) return null;
+                    var user = setupData.userTeam === 'away' ? 'away' : 'home';
+                    var other = user === 'home' ? 'away' : 'home';
+                    return (inst && inst._LB) ? setupData[user] : setupData[other];
+                }
+
+                function specFor(side, kind, inst) {
+                    if (!side || !Array.isArray(side.players)) return null;
+                    var rbPos = roleRbPos(kind);
+                    var matches = side.players.filter(function (s) {
+                        return Number(s.rbPos) === rbPos;
+                    });
+                    if (!matches.length) return null;
+                    if (matches.length > 1) {
+                        var slot = Math.abs(Math.floor(Number(inst && inst.id) || 0));
+                        return matches[slot % matches.length];
+                    }
+                    return matches[0];
+                }
+
+                function fairAttrsFor(inst, side, kind) {
+                    var mapId = inst._Bl;
+                    if (mapId != null && mapId !== -4 && typeof window._il === 'function') {
+                        try {
+                            var speed = Number(window._il(mapId, 'speed')) || 0;
+                            var strength = Number(window._il(mapId, 'strength')) || 0;
+                            if (speed > 0 && strength > 0) {
+                                return {
+                                    speed: speed,
+                                    strength: strength,
+                                    skill: Number(window._il(mapId, 'skill')) || 5,
+                                    stamina: Number(window._il(mapId, 'stamina')) || 5,
+                                    age: Number(window._il(mapId, 'age')) || 25,
+                                };
+                            }
+                        } catch (e) {}
+                    }
+                    var spec = specFor(side, kind, inst);
+                    if (spec) {
+                        return {
+                            speed: Number(spec.speed) || 5,
+                            strength: Number(spec.strength) || 5,
+                            skill: Number(spec.skill) || 5,
+                            stamina: Number(spec.stamina) || 5,
+                            age: Number(spec.age) || 25,
+                        };
+                    }
+                    var fallback = clampTen(side && (kind === 'DL' || kind === 'LB' || kind === 'DB'
+                        ? side.defense : side.offense));
+                    return {
+                        speed: fallback, strength: fallback, skill: fallback,
+                        stamina: fallback, age: 25,
+                    };
+                }
+
+                function tuneFieldPlayer(inst) {
+                    try {
+                        if (!setupData || !inst || inst._jB == null) return;
+                        var kind = roleClassOf(Number(inst._jB) || 0);
+                        if (!kind) return;
+                        var side = sideForPlayer(inst);
+                        var raw = fairAttrsFor(inst, side, kind);
+                        var speed = clampTen(raw.speed);
+                        var strength = clampTen(raw.strength);
+                        var skill = clampTen(raw.skill);
+                        var stamina = clampTen(raw.stamina);
+
+                        if (kind === 'QB') {
+                            inst._ZH = 0.055 + 0.002 * speed;
+                            inst._YH = 1 + 0.1 * strength;
+                            inst._pD = skill;
+                            inst._IA = skill;
+                            var controller = list(48)[0];
+                            if (controller) controller.__H = 1 + strength;
+                        } else if (kind === 'RB' || kind === 'TE') {
+                            inst._ZH = 0.095 + 0.001 * speed;
+                            inst._YH = 2 + 0.1 * strength;
+                            inst._pD = skill;
+                            inst._IA = skill;
+                        } else if (kind === 'WR') {
+                            inst._ZH = 0.125 + 0.002 * speed;
+                            inst._YH = 1 + 0.2 * strength;
+                            inst._pD = skill;
+                            inst._IA = skill;
+                        } else if (kind === 'OL') {
+                            inst._ZH = 0.045 + 0.002 * speed;
+                            inst._pD = skill;
+                            inst._IA = skill;
+                        } else if (kind === 'K') {
+                            inst._pD = skill;
+                            inst._IA = skill;
+                        } else {
+                            // DL, LB and DB move at the club's defensive
+                            // rating, which balanceController keeps fair
+                            inst._pD = skill;
+                            inst._IA = skill;
+                        }
+
+                        inst._wB = 0.08 + 0.004 * strength;
+                        inst.__B = 0.065 + 0.00195 * strength;
+                        // Retro Bowl's ball carrier loses a little top speed
+                        // every frame against the ball's stamina reading; 14
+                        // makes that step a full 1.0, so a breakaway stays a
+                        // foot race on honest speed.
+                        inst._9I = 14;
+
+                        // the two open-field moves, with no difficulty tax
+                        var stiff = Math.random() < 0.5 ? 1 : 0;
+                        if (Math.random() * 11 < strength) stiff++;
+                        if (stiff === 0 && strength >= 10) stiff++;
+                        var spin = Math.random() < 0.5 ? 1 : 0;
+                        if (Math.random() * 11 < speed) spin++;
+                        if (spin === 0 && speed >= 10) spin++;
+                        if (raw.age && raw.age - 21 < Math.random() * 10) {
+                            if (Math.random() < 0.5) stiff--; else spin--;
+                        }
+                        inst._3H = Math.max(0, stiff);
+                        inst._2H = Math.max(0, spin);
+                    } catch (e) {}
+                }
+
+                function balanceController(controller) {
+                    if (!controller || !setupData) return;
+                    try {
+                        if (controller._iF) {
+                            controller._iF[0] = clampTen(setupData.away && setupData.away.defense);
+                            controller._iF[1] = clampTen(setupData.home && setupData.home.defense);
+                        }
+                        if (controller._bF) {
+                            controller._bF[0] = clampTen(setupData.away && setupData.away.offense);
+                            controller._bF[1] = clampTen(setupData.home && setupData.home.offense);
+                        }
+                    } catch (e) {}
+                }
+
+                function angleNorm(value) {
+                    var a = Number(value);
+                    if (!isFinite(a)) return 0;
+                    a = a % 360;
+                    if (a < 0) a += 360;
+                    return a;
+                }
+
+                function aiState(inst) {
+                    var s = inst.__fdAI;
+                    if (!s) {
+                        s = { target: -4, dir: null, stop: true };
+                        inst.__fdAI = s;
+                    }
+                    return s;
+                }
+
+                function fieldController() {
+                    try { return list(48)[0] || null; } catch (e) { return null; }
+                }
+
+                function beginPlay(ctrl) {
+                    var id = ctrl && ctrl._SD != null ? String(ctrl._SD) : null;
+                    if (id == null || aiPlay.id === id) return;
+                    aiPlay.id = id;
+                    try {
+                        var everyone = list(49);
+                        for (var i = 0; i < everyone.length; i++) {
+                            var p = everyone[i];
+                            if (!p) continue;
+                            p.__fdAI = null;
+                            p.__G = 0;
+                        }
+                    } catch (e) {}
+                }
+
+                // A moment that decides the drive or the game: third and
+                // fourth down, the red zone, the two-minute drill, or a
+                // one-score fourth quarter.
+                function bigSituation(ctrl) {
+                    if (!ctrl) return false;
+                    var down = Number(ctrl.__C) || 0;
+                    if (down === 3 || down === 4) return true;
+                    var spot = Number(ctrl._XD);
+                    if (isFinite(spot) && spot >= 25) return true;
+                    var quarter = Number(ctrl._NE) || 1;
+                    var clock = (Number(ctrl._VD) || 0) * 60 + (Number(ctrl._WD) || 0);
+                    if (clock <= 120 && (quarter === 2 || quarter >= 4)) return true;
+                    if (quarter >= 4) {
+                        var score = ctrl._BE;
+                        if (score && score.length >= 2) {
+                            var gap = Math.abs((Number(score[0]) || 0) - (Number(score[1]) || 0));
+                            if (gap <= 8) return true;
+                        }
+                    }
+                    return false;
+                }
+
+                function insideSign(y, ref) {
+                    var line = (ref == null || !isFinite(ref)) ? 282.5 : Number(ref);
+                    return y < line ? 1 : -1;
+                }
+
+                function unitVelocity(p) {
+                    return {
+                        vx: Number(p && p._Yf) || 0,
+                        vy: Number(p && p._Zf) || 0,
+                    };
+                }
+
+                function isUserDriven(p) {
+                    try {
+                        return !!(p && typeof window._rB === 'function'
+                            && p._sB != null && window._rB(p._sB));
+                    } catch (e) { return false; }
+                }
+
+                function distanceBetween(a, b) {
+                    var dx = b.x - a.x;
+                    var dy = b.y - a.y;
+                    return Math.sqrt(dx * dx + dy * dy);
+                }
+
+                function directionTo(from, tx, ty) {
+                    if (typeof window._PA === 'function') {
+                        return window._PA(from.x, from.y, tx, ty);
+                    }
+                    var a = -Math.atan2(ty - from.y, tx - from.x) * 180 / Math.PI;
+                    return (a % 360 + 360) % 360;
+                }
+
+                function engineBall(inst, other) {
+                    try {
+                        if (typeof window._0m !== 'function' || !window.global) return null;
+                        return window._0m(inst, other, window.global._SA);
+                    } catch (e) { return null; }
+                }
+
+                function gatherUnits(inst) {
+                    var defenders = [];
+                    var receivers = [];
+                    var everyone = list(49);
+                    var side = !!inst._LB;
+                    for (var i = 0; i < everyone.length; i++) {
+                        var p = everyone[i];
+                        if (!p || p._bl || !p._cl) continue;
+                        var pj = Number(p._jB) || 0;
+                        if (!!p._LB === side) {
+                            if (pj >= 6 && pj <= 9) defenders.push(p);
+                        } else if (pj >= 2 && pj <= 4 && !p._9D) {
+                            receivers.push(p);
+                        }
+                    }
+                    return { defenders: defenders, receivers: receivers };
+                }
+
+                // Keep defenders on the receiver they already have when the
+                // play starts; only re-pair when a target is gone. Sticky
+                // assignments stop defenders swapping men (and jittering)
+                // every frame.
+                function matchDefenders(mates, candidates, role) {
+                    var result = {};
+                    var j;
+                    if (!mates.length || !candidates.length) {
+                        for (j = 0; j < mates.length; j++) {
+                            aiState(mates[j]).target = -4;
+                        }
+                        return result;
+                    }
+                    var ms = mates.slice().sort(function (a, b) {
+                        return (Number(a.id) || 0) - (Number(b.id) || 0);
+                    });
+                    var byId = {};
+                    for (j = 0; j < candidates.length; j++) {
+                        byId[candidates[j].id] = candidates[j];
+                    }
+                    var used = {};
+                    for (j = 0; j < ms.length; j++) {
+                        var d = ms[j];
+                        var st = aiState(d);
+                        if (st.target != null && st.target !== -4
+                            && byId[st.target] && !used[st.target]) {
+                            result[d.id] = byId[st.target];
+                            used[st.target] = true;
+                        }
+                    }
+                    var pairs = [];
+                    for (j = 0; j < ms.length; j++) {
+                        if (result[ms[j].id]) continue;
+                        for (var k = 0; k < candidates.length; k++) {
+                            if (used[candidates[k].id]) continue;
+                            pairs.push({
+                                d: ms[j],
+                                c: candidates[k],
+                                dist: distanceBetween(ms[j], candidates[k]),
+                            });
+                        }
+                    }
+                    pairs.sort(function (a, b) {
+                        if (a.dist !== b.dist) return a.dist - b.dist;
+                        var dl = (Number(a.d.id) || 0) - (Number(b.d.id) || 0);
+                        if (dl) return dl;
+                        return (Number(a.c.id) || 0) - (Number(b.c.id) || 0);
+                    });
+                    for (j = 0; j < pairs.length; j++) {
+                        var pair = pairs[j];
+                        if (result[pair.d.id] || used[pair.c.id]) continue;
+                        result[pair.d.id] = pair.c;
+                        used[pair.c.id] = true;
+                    }
+                    for (j = 0; j < ms.length; j++) {
+                        var dd = ms[j];
+                        var picked = result[dd.id];
+                        var state = aiState(dd);
+                        state.target = picked ? picked.id : -4;
+                        state.role = role;
+                    }
+                    return result;
+                }
+
+                // Steering with a stop deadband, hysteresis and a limited
+                // turn rate: keeps a defender from vibrating on a spot or
+                // flipping his facing every frame when he reaches his man.
+                function steer(inst, tx, ty, turn, stopRadius, slowRadius) {
+                    if (!inst || !isFinite(tx) || !isFinite(ty)) return;
+                    if (tx < 140) tx = 140; else if (tx > 2460) tx = 2460;
+                    if (ty < 122) ty = 122; else if (ty > 443) ty = 443;
+                    var st = aiState(inst);
+                    if (st.dir == null || !isFinite(st.dir)) {
+                        st.dir = angleNorm(inst._uD);
+                    }
+                    var dx = tx - inst.x;
+                    var dy = ty - inst.y;
+                    var gap = Math.sqrt(dx * dx + dy * dy);
+                    var stopAt = stopRadius == null ? 2.5 : stopRadius;
+                    if (gap <= stopAt) {
+                        inst._vI = 0;
+                        inst._uD = st.dir;
+                        st.stop = true;
+                        return;
+                    }
+                    if (st.stop && gap < stopAt * 2.4) {
+                        inst._vI = 0;
+                        inst._uD = st.dir;
+                        return;
+                    }
+                    st.stop = false;
+                    var want = angleNorm(directionTo(inst, tx, ty));
+                    var diff = ((want - st.dir + 540) % 360) - 180;
+                    var maxTurn = turn || 26;
+                    if (diff > maxTurn) want = angleNorm(st.dir + maxTurn);
+                    else if (diff < -maxTurn) want = angleNorm(st.dir - maxTurn);
+                    inst._uD = want;
+                    st.dir = want;
+                    var slow = slowRadius || 16;
+                    if (gap < slow) {
+                        inst._vI = Math.max(0.2, gap / slow);
+                    } else {
+                        inst._vI = 1;
+                    }
+                }
+
+                function cbSpot(inst, target, dir, los, hasSafety, ballY) {
+                    var vel = unitVelocity(target);
+                    var speed = Math.sqrt(vel.vx * vel.vx + vel.vy * vel.vy);
+                    var goalSide = (inst.x - target.x) * dir; // > 0: already on top
+                    var beaten = goalSide < -2;
+                    var vertical = (vel.vx * dir) > 0.35
+                        && Math.abs(vel.vx) > Math.abs(vel.vy) * 1.1;
+                    var look = speed > 0.2 ? 4.2 : 1.6;
+                    var leadX = target.x + vel.vx * look;
+                    var leadY = target.y + vel.vy * look;
+                    var margin;
+                    if (beaten) {
+                        margin = 16 + Math.min(42, Math.abs(goalSide) * 0.5);
+                    } else {
+                        margin = hasSafety ? 3 : 7;
+                        if (vertical) margin += 2;
+                    }
+                    return {
+                        x: leadX + dir * margin,
+                        y: leadY + insideSign(leadY, ballY) * (vertical ? 4 : 8),
+                    };
+                }
+
+                function lbSpot(inst, target, dir, los, ballY) {
+                    var vel = unitVelocity(target);
+                    var speed = Math.sqrt(vel.vx * vel.vx + vel.vy * vel.vy);
+                    var depthRel = (target.x - los) * dir;
+                    // backfield blocker or late release: drop into the hook
+                    if (depthRel < 4 && (speed < 0.9 || depthRel < -6)) {
+                        return {
+                            x: los + dir * 96,
+                            y: ballY + (target.y - ballY) * 0.35,
+                        };
+                    }
+                    var look = speed > 0.2 ? 4.2 : 1.5;
+                    var leadX = target.x + vel.vx * look;
+                    var leadY = target.y + vel.vy * look;
+                    return {
+                        x: leadX + dir * (depthRel < 8 ? 12 : 6),
+                        y: leadY + insideSign(leadY, ballY) * 5,
+                    };
+                }
+
+                function lbZone(index, dir, los, ballY) {
+                    if (index % 2 === 0) {
+                        return { x: los + dir * 100, y: ballY + (282.5 - ballY) * 0.35 };
+                    }
+                    return { x: los + dir * 66, y: ballY + (ballY < 282.5 ? 55 : -55) };
+                }
+
+                function safetySpot(inst, safeties, receivers, dir, los, ballY) {
+                    var ms = safeties.slice().sort(function (a, b) {
+                        return (Number(a.id) || 0) - (Number(b.id) || 0);
+                    });
+                    var index = 0;
+                    for (var i = 0; i < ms.length; i++) {
+                        if (ms[i].id === inst.id) { index = i; break; }
+                    }
+                    if (!receivers.length) {
+                        return { x: los + dir * 150, y: 282.5 };
+                    }
+                    var deeps = receivers.slice().sort(function (a, b) {
+                        var da = (a.x - los) * dir;
+                        var db = (b.x - los) * dir;
+                        if (db !== da) return db - da;
+                        return (Number(a.id) || 0) - (Number(b.id) || 0);
+                    });
+                    var top = deeps[0];
+                    if (index > 0 && deeps.length <= index) {
+                        // extra safety: robber underneath the deepest route
+                        var tv = unitVelocity(top);
+                        var rd = Math.max((top.x - los) * dir - 4, 90);
+                        return {
+                            x: los + dir * rd + tv.vx * 2,
+                            y: top.y + (ballY - top.y) * 0.5
+                                + insideSign(top.y, ballY) * 10,
+                        };
+                    }
+                    var threat = deeps[Math.min(index, deeps.length - 1)];
+                    var vel = unitVelocity(threat);
+                    var rdepth = (threat.x - los) * dir;
+                    var depth = Math.max(rdepth + 34, 125);
+                    return {
+                        x: los + dir * depth + vel.vx * 3.5,
+                        y: threat.y + (ballY - threat.y) * 0.28
+                            + insideSign(threat.y, ballY) * 8,
+                    };
+                }
+
+                function pursueRunner(inst, holder) {
+                    var hx = Number(holder.x);
+                    var hy = Number(holder.y);
+                    if (!isFinite(hx) || !isFinite(hy)) return;
+                    var engaged = inst._aD != null && inst._aD !== -4
+                        && Number(inst._aD) === Number(holder.id);
+                    if (engaged) {
+                        steer(inst, hx, hy, 60, 0.5, 6);
+                        return;
+                    }
+                    var vx = Number(holder._Yf) || 0;
+                    var vy = Number(holder._Zf) || 0;
+                    var dx = hx - inst.x;
+                    var dy = hy - inst.y;
+                    var dist = Math.sqrt(dx * dx + dy * dy);
+                    var tx = hx;
+                    var ty = hy;
+                    var carSpeed = Math.sqrt(vx * vx + vy * vy);
+                    if (dist > 12) {
+                        var defSpeed = 13.3 * (Number(inst._ZH) || 0.1);
+                        var t = -1;
+                        if (defSpeed > carSpeed + 0.05) {
+                            // intercept point: |d + v*t| = defSpeed*t
+                            var a = vx * vx + vy * vy - defSpeed * defSpeed;
+                            var b = 2 * (dx * vx + dy * vy);
+                            var c = dx * dx + dy * dy;
+                            var disc = b * b - 4 * a * c;
+                            if (disc >= 0) {
+                                var sq = Math.sqrt(disc);
+                                var t1 = (-b - sq) / (2 * a);
+                                var t2 = (-b + sq) / (2 * a);
+                                if (t1 > 0) t = t1;
+                                if (t2 > 0 && (t < 0 || t2 < t)) t = t2;
+                            }
+                        }
+                        if (t > 0) {
+                            if (t > 32) t = 32;
+                            tx = hx + vx * t;
+                            ty = hy + vy * t;
+                        } else if (carSpeed > 0.15) {
+                            var lead = Math.min(80, dist * 0.35);
+                            tx = hx + (vx / carSpeed) * lead;
+                            ty = hy + (vy / carSpeed) * lead;
+                        }
+                    }
+                    steer(inst, tx, ty, 48, 0.8, 6);
+                }
+
+                function smartDefense(inst, other) {
+                    if (!setupData || !inst) return;
+                    var jB = Number(inst._jB) || 0;
+                    if (jB < 6 || jB > 9) return;
+
+                    var ctrl = fieldController();
+                    if (ctrl) beginPlay(ctrl);
+
+                    var ball = engineBall(inst, other);
+                    if (!ball) return;
+                    var ballState = Number(ball._WA);
+                    var holder = null;
+                    if (ball._HA != null && ball._HA !== -4 && ball._HA !== 0) {
+                        try {
+                            holder = window._0m(inst, other, ball._HA);
+                        } catch (e) { holder = null; }
+                    }
+                    var now = Date.now();
+                    if (holder && holder._jB != null && holder._LB != null
+                        && (ballState === 0 || ballState === 18 || ballState === 19
+                            || ballState === 2 || ballState === 3 || ballState === 5)) {
+                        possession.user = !!holder._LB;
+                        possession.at = now;
+                    }
+                    if (ballState !== 18 && ballState !== 19 && ballState !== 2 && ballState !== 3) return;
+                    if (possession.user == null) return;
+                    if (now - possession.at > 5000) { possession.user = null; return; }
+
+                    // the defense only, and only players the user is not steering
+                    if (!!inst._LB === possession.user) return;
+                    if (inst._9D) return;
+                    var lC = Number(inst._lC);
+                    if (!isNaN(lC) && lC > 2) return;
+                    if (isUserDriven(inst)) return;
+
+                    // Defenders face the opposite way to the play (_ZB is
+                    // negated for obj_playerDF), so the drive direction comes
+                    // from the field; fall back to the negated facing.
+                    var dir;
+                    if (ctrl && (Number(ctrl._NA) === 1 || Number(ctrl._NA) === -1)) {
+                        dir = Number(ctrl._NA);
+                    } else {
+                        dir = Number(inst._ZB) === -1 ? 1 : -1;
+                    }
+                    var los = ctrl && isFinite(ctrl._aB) ? Number(ctrl._aB) : 1300;
+                    var units = gatherUnits(inst);
+                    var defenders = units.defenders;
+                    var receivers = units.receivers;
+                    var ballY = holder && isFinite(holder.y) ? Number(holder.y)
+                        : (isFinite(ball.y) ? Number(ball.y) : 282.5);
+
+                    // a pass in the air: drive on the landing spot
+                    if (ballState === 3) {
+                        var spot = null;
+                        try { spot = window._0m(inst, other, 53); } catch (e) { spot = null; }
+                        if (spot && isFinite(spot._hD) && isFinite(spot._iD)) {
+                            var sx = Number(spot._hD);
+                            var sy = Number(spot._iD);
+                            var sdx = sx - inst.x;
+                            var sdy = sy - inst.y;
+                            var spotDist = Math.sqrt(sdx * sdx + sdy * sdy);
+                            var reach = jB === 6 ? 160 : 400;
+                            if (spotDist <= reach) {
+                                steer(inst, sx, sy, 50, 1.5, 10);
+                                return;
+                            }
+                        }
+                    }
+
+                    // has the carrier crossed the line of scrimmage?
+                    var runner = null;
+                    if (holder && holder.x != null) {
+                        var hKind = Number(holder._jB) || 0;
+                        var behind = false;
+                        if (hKind === 5) {
+                            behind = true;
+                        } else if (hKind === 1) {
+                            behind = ((Number(holder.x) - los) * dir) <= 4;
+                        }
+                        if (!behind) runner = holder;
+                    }
+                    if (runner) {
+                        pursueRunner(inst, runner);
+                        return;
+                    }
+
+                    // pocket passing: coverage
+                    if (jB === 6) return; // the defensive line keeps rushing
+
+                    var matesCb = [];
+                    var matesSf = [];
+                    var matesLb = [];
+                    for (var i = 0; i < defenders.length; i++) {
+                        var d = defenders[i];
+                        var dj = Number(d._jB) || 0;
+                        if (dj === 9) matesCb.push(d);
+                        else if (dj === 8) matesSf.push(d);
+                        else if (dj === 7) matesLb.push(d);
+                    }
+                    var wrs = receivers.filter(function (r) {
+                        return Number(r._jB) === 4;
+                    });
+                    var inside = receivers.filter(function (r) {
+                        var rj = Number(r._jB);
+                        return rj === 2 || rj === 3;
+                    });
+
+                    if (jB === 9) {
+                        var mapCb = matchDefenders(matesCb, wrs.length ? wrs : receivers, 'CB');
+                        var cbTarget = mapCb[inst.id] || null;
+                        if (!cbTarget) return;
+                        var cbPos = cbSpot(inst, cbTarget, dir, los, matesSf.length > 0, ballY);
+                        steer(inst, cbPos.x, cbPos.y, 30, 2, 8);
+                        return;
+                    }
+
+                    if (jB === 8) {
+                        var sfPos = safetySpot(inst, matesSf, receivers, dir, los, ballY);
+                        steer(inst, sfPos.x, sfPos.y, 30, 2.5, 10);
+                        return;
+                    }
+
+                    if (jB === 7) {
+                        var mapLb = matchDefenders(matesLb, inside.length ? inside : receivers, 'LB');
+                        var lbTarget = mapLb[inst.id] || null;
+                        if (lbTarget) {
+                            var lbPos = lbSpot(inst, lbTarget, dir, los, ballY);
+                            steer(inst, lbPos.x, lbPos.y, 34, 2, 8);
+                            return;
+                        }
+                        var lbs = matesLb.slice().sort(function (a, b) {
+                            return (Number(a.id) || 0) - (Number(b.id) || 0);
+                        });
+                        var freeIndex = 0;
+                        var freeCount = 0;
+                        for (var q = 0; q < lbs.length; q++) {
+                            if (mapLb[lbs[q].id]) continue;
+                            if (lbs[q].id === inst.id) freeIndex = freeCount;
+                            freeCount++;
+                        }
+                        if (freeIndex === 0 && holder && Number(holder._jB) === 1
+                            && ((Number(holder.x) - los) * dir) <= 8) {
+                            var hv = unitVelocity(holder);
+                            steer(inst,
+                                Number(holder.x) + dir * 48 + hv.vx * 3,
+                                Number(holder.y) + (282.5 - Number(holder.y)) * 0.35 + hv.vy * 3,
+                                36, 2.5, 10);
+                            return;
+                        }
+                        var zone = lbZone(freeIndex, dir, los, ballY);
+                        steer(inst, zone.x, zone.y, 30, 2.5, 10);
+                        return;
+                    }
+                }
+
+                // Big situations: wrap up. Adds tackle progress on each
+                // contact frame and takes away the ball carrier's automatic
+                // stiff-arm most of the time, so a defender who gets his
+                // hands on the runner usually brings him down.
+                function bigTackleStep(inst, other) {
+                    if (!setupData || !inst) return;
+                    var jB = Number(inst._jB) || 0;
+                    if (jB < 6 || jB > 9) return;
+                    if (inst._9D) return;
+                    if (isUserDriven(inst)) return;
+                    var ball = engineBall(inst, other);
+                    if (!ball || Number(ball._WA) !== 2) return;
+                    var holderId = ball._HA;
+                    if (holderId == null || holderId === -4 || holderId === 0) return;
+                    if (Number(inst._aD) !== Number(holderId)) return;
+                    var holder = null;
+                    try { holder = window._0m(inst, other, holderId); } catch (e) { holder = null; }
+                    if (!holder || holder.x == null) return;
+                    if (!!holder._LB === !!inst._LB) return;
+                    var dist = distanceBetween(inst, holder);
+                    if (dist > 15) return;
+                    var ctrl = fieldController();
+                    if (!bigSituation(ctrl)) return;
+                    var yh = Number(inst._YH) || 1;
+                    holder.__G = (Number(holder.__G) || 0) + yh * 1.5;
+                    if (Number(holder._3H) > 0 && Math.random() < 0.55) {
+                        holder._3H = 0;
+                    }
+                }
+
+                function finishFromEngine() {
+                    try {
+                        var mast = master();
+                        if (mast) rememberField(mast);
+                    } catch (e) {}
+                    showFinal();
+                }
+
+                function installTuning() {
+                    if (tuned.installed) return;
+                    var w = window;
+                    if (typeof w._37 === 'function' && !w._37.__fdTuned) {
+                        var original37 = w._37;
+                        var tuned37 = function (inst, other) {
+                            try {
+                                var ctrl = list(48)[0];
+                                if (ctrl) balanceController(ctrl);
+                            } catch (e) {}
+                            original37(inst, other);
+                            tuneFieldPlayer(inst);
+                        };
+                        tuned37.__fdTuned = true;
+                        w._37 = tuned37;
+                    }
+                    if (typeof w._c7 === 'function' && !w._c7.__fdSmart) {
+                        var originalC7 = w._c7;
+                        var smartC7 = function (inst, other) {
+                            originalC7(inst, other);
+                            try {
+                                if (setupData && inst) smartDefense(inst, other);
+                            } catch (e) {}
+                        };
+                        smartC7.__fdSmart = true;
+                        w._c7 = smartC7;
+                    }
+                    if (typeof w._e7 === 'function' && !w._e7.__fdTackle) {
+                        var originalE7 = w._e7;
+                        var tunedE7 = function (inst, other) {
+                            originalE7(inst, other);
+                            try {
+                                if (setupData && inst) bigTackleStep(inst, other);
+                            } catch (e) {}
+                        };
+                        tunedE7.__fdTackle = true;
+                        w._e7 = tunedE7;
+                    }
+                    if (typeof w._O6 === 'function' && !w._O6.__fdFinal) {
+                        var originalO6 = w._O6;
+                        var tunedO6 = function (a, b, c) {
+                            var out = originalO6(a, b, c);
+                            try {
+                                // the match is over: hand the result to the
+                                // franchise at once instead of letting Retro
+                                // Bowl's own post-game screens flash through
+                                if (setupData && seenMatch && state === 'match') {
+                                    finishFromEngine();
+                                }
+                            } catch (e) {}
+                            return out;
+                        };
+                        tunedO6.__fdFinal = true;
+                        w._O6 = tunedO6;
+                    }
+                    tuned.installed = true;
+                }
+
+                function cachedLabel(map) {
+                    var key = String(map);
+                    if (!(key in labelCache)) labelCache[key] = labelName(map);
+                    return labelCache[key];
+                }
+
+                function buildResult(mast) {
+                    var userSide = setupData && setupData.userTeam === 'away' ? 'away' : 'home';
+                    try {
+                        if (mast && typeof mast._6R !== 'undefined') userSide = mast._6R ? 'home' : 'away';
+                    } catch (e) {}
+                    var awayScore = last.away;
+                    var homeScore = last.home;
+                    try {
+                        if (mast && mast._cv && mast._cv.length) {
+                            awayScore = Math.max(awayScore, Number(mast._cv[0]) || 0);
+                            homeScore = Math.max(homeScore, Number(mast._cv[1]) || 0);
+                        }
+                    } catch (e) {}
+                    return {
+                        source: 'retro-bowl',
+                        awayScore: awayScore,
+                        homeScore: homeScore,
+                        awayAbbr: last.awayAbbr || '',
+                        homeAbbr: last.homeAbbr || '',
+                        userSide: userSide,
+                        userPlayers: userSide === 'away'
+                            ? (last.awayPlayers || []) : (last.homePlayers || []),
+                        userTotals: {
+                            yards: last.userYards || 0, tds: last.userTds || 0,
+                            ints: last.userInts || 0, sacks: last.userSacks || 0,
+                        },
+                        oppTotals: {
+                            yards: last.oppYards || 0, tds: last.oppTds || 0,
+                            sacks: last.oppSacks || 0, ints: last.oppInts || 0,
+                        },
+                    };
+                }
+
+                function showFinal() {
+                    if (state === 'over') return;
+                    document.body.classList.add('finishing');
+                    try { scorerHide(); } catch (e) {}
+                    var mast = master();
+                    var score = [last.away, last.home];
+                    var pair = mast && mast._Cm;
+
+                    try {
+                        if (mast && mast._cv && mast._cv.length) {
+                            score[0] = Math.max(score[0], Number(mast._cv[0]) || 0);
+                            score[1] = Math.max(score[1], Number(mast._cv[1]) || 0);
+                        }
+                    } catch (e) {}
+
+                    var result = buildResult(mast);
+                    try { localStorage.setItem('fd_rb_result', JSON.stringify(result)); } catch (e) {}
+                    try {
+                        if (window.parent && window.parent !== window) {
+                            window.parent.postMessage({ type: 'fd-rb-result', result: result }, window.location.origin);
+                        }
+                    } catch (e) {}
+
+                    if (embedded) {
+                        // the franchise closes this page and opens the box score
+                        state = 'over';
+                        return;
+                    }
+
+                    var awayAbbr = pair ? abbrOf(pair[0]) : (last.awayAbbr || '');
+                    var homeAbbr = pair ? abbrOf(pair[1]) : (last.homeAbbr || '');
+                    var awayName = pair ? teamName(pair[0], 'Away') : (last.awayName || 'Away');
+                    var homeName = pair ? teamName(pair[1], 'Home') : (last.homeName || 'Home');
+
+                    if (scoreEl) {
+                        scoreEl.innerHTML =
+                            '<span class="fd-side">' + escapeHtml(awayAbbr) + '</span>' +
+                            '<b>' + score[0] + '</b>' +
+                            '<span class="fd-dash">–</span>' +
+                            '<b>' + score[1] + '</b>' +
+                            '<span class="fd-side">' + escapeHtml(homeAbbr) + '</span>';
+                    }
+                    if (namesEl) namesEl.textContent = awayName + ' at ' + homeName;
+                    if (setup) setup.hidden = true;
+                    if (final) final.hidden = false;
+                    state = 'over';
+                }
+
+                var audioReadySince = Date.now();
+                var loadPending = -1;
+                var loadPendingAt = 0;
+
+                function keepAudioReady() {
+                    // The game's sound handler drops a sound if its download
+                    // finishes before the audio context reports "running".
+                    // Put its own flag in that state while the loader runs -
+                    // but only when the game really has a context: a browser
+                    // that refused one keeps its own "no Web Audio" state.
+                    try {
+                        if (window.g_WebAudioContext
+                            && typeof window._qb1 === 'number' && typeof window._pb1 === 'number') {
+                            window._pb1 = window._qb1;
+                        }
+                    } catch (e) {}
+                    // Assets load in their own time: a game must not start
+                    // before the files it needs are in. Only a load that stops
+                    // reporting progress for a while (the sounds are OGG files
+                    // iOS may never finish decoding) is let go.
+                    try {
+                        if (typeof window._Wc3 === 'number' && typeof window._DJ1 === 'number'
+                            && window._Wc3 > 0) {
+                            var pending = window._Wc3 - window._DJ1;
+                            var now = Date.now();
+                            if (pending <= 0) {
+                                loadPending = 0;
+                            } else if (pending !== loadPending) {
+                                loadPending = pending;
+                                loadPendingAt = now;
+                            } else if (now - loadPendingAt > 4000) {
+                                window._DJ1 = window._Wc3;
+                                loadPending = 0;
+                            }
+                        }
+                    } catch (e) {}
+                }
+
+                function tick() {
+                    if (state === 'over' || state === 'failed' || document.hidden) return;
+                    // the countdown only runs once the engine is really here
+                    if (!started) return;
+                    if (state === 'boot') keepAudioReady();
+
+                    var mast = master();
+                    if (!mast) {
+                        // the runtime is still getting ready; do not let it
+                        // wait here forever without offering Retry
+                        if (Date.now() > deadline) launchFailed(new Error('Timed out in ' + state));
+                        return;
+                    }
+
+                    if (seenMatch) {
+                        balanceController(list(48)[0]);
+                        labelPlayers(mast);
+                        scorerTrack(mast);
+                        var field = list(48)[0];
+                        if (field) {
+                            setQuarterClock(field, false);
+                            // the stats are read for the final score only;
+                            // sampling them five times a second is enough
+                            if (++rememberTick % 5 === 0) rememberField(mast);
+                            goneAt = 0;
+                            if (document.body.classList.contains('finishing')) {
+                                document.body.classList.remove('finishing');
+                            }
+                        } else {
+                            rememberField(mast);
+                            if (!goneAt) {
+                                goneAt = Date.now();
+                                // hide the game at once so its own recap
+                                // screen never flashes before the franchise
+                                document.body.classList.add('finishing');
+                            } else if (Date.now() - goneAt > 150) {
+                                showFinal();
+                            }
+                        }
+                        return;
+                    }
+
+                    try {
+                        if (Date.now() > deadline) throw new Error('Timed out in ' + state);
+
+                        if (state === 'boot') {
+                            var details = list(63)[0];
+                            if (details) {
+                                // builds the career Retro Bowl needs for a match
+                                act(26, details);
+                                advance('career');
+                            } else if (list(68).length) {
+                                advance('career');
+                            } else if (taps < 8) {
+                                // the build can rest on its splash until touched
+                                var now = Date.now();
+                                if (now - lastTap > 700) {
+                                    lastTap = now;
+                                    tapCanvas();
+                                    taps++;
+                                }
+                            }
+                            return;
+                        }
+
+                        if (state === 'career') {
+                            if (!list(68).length) return;
+                            if (!applied) {
+                                if (setupData) {
+                                    try {
+                                        applySetup(mast, setupData);
+                                    } catch (error) {
+                                        // the roster may not be there yet
+                                        if (++setupTries < 4) return;
+                                        throw error;
+                                    }
+                                }
+                                applied = true;
+                            }
+                            // Stage 3 is the pre-match screen: its Play
+                            // button (action 25) moves the career to stage 4
+                            // - the match - and opens the field.
+                            mast._cq = 0;
+                            mast._Bo = 0;
+                            mast._1m = 3;
+                            window._3m(14);
+                            advance('prematch');
+                            return;
+                        }
+
+                        if (state === 'prematch') {
+                            var prematch = list(72)[0];
+                            if (!prematch) return;
+                            // The pre-match screen copies its fixture onto the
+                            // field: pin the franchise's two clubs first.
+                            if (setupTeams && mast._Cm) {
+                                mast._Cm[0] = setupTeams.away;
+                                mast._Cm[1] = setupTeams.home;
+                                mast._Fm = setupTeams.userUid;
+                                mast._6R = setupTeams.userIsHome ? 1 : 0;
+                            }
+                            // Retro Bowl eases itself after every result; keep
+                            // each game at the franchise's difficulty.
+                            mast._wt = difficulty;
+                            act(25, prematch);
+                            advance('kickoff');
+                            return;
+                        }
+
+                        if (state === 'kickoff') {
+                            var controller = list(48)[0];
+                            if (!controller || !controller._BE) return;
+                            if (setupTeams && (!controller._Cm
+                                || controller._Cm[0] !== setupTeams.away
+                                || controller._Cm[1] !== setupTeams.home)) {
+                                throw new Error('The field loaded a different matchup');
+                            }
+                            balanceController(controller);
+                            seenMatch = true;
+                            state = 'match';
+                            goneAt = 0;
+                            scorerReset(mast);
+                            setQuarterClock(controller, true);
+                            rememberField(mast);
+                            labelPlayers(mast);
+                            fitCanvas();
+                            setup.hidden = true;
+                            // the match is on: the franchise can stop waiting
+                            try {
+                                if (window.parent && window.parent !== window) {
+                                    window.parent.postMessage({ type: 'fd-rb-started' }, window.location.origin);
+                                }
+                            } catch (e) {}
+                        }
+                    } catch (error) {
+                        launchFailed(error);
+                    }
+                }
+
+                again.addEventListener('click', function () { window.location.reload(); });
+
+                timer = window.setInterval(tick, 100);
+
+                // A slow first visit can stop the engine script from arriving.
+                // Ask for it once more, fresh from the server, before giving up.
+                function loadEngine(done) {
+                    if (typeof window.GameMaker_Init === 'function') { done(); return; }
+                    var settled = false;
+                    var settle = function () {
+                        if (settled) return;
+                        settled = true;
+                        done();
+                    };
+                    try {
+                        var tag = document.createElement('script');
+                        tag.src = 'html5game/RetroBowl.js?r=' + Date.now();
+                        tag.async = false;
+                        tag.onload = settle;
+                        tag.onerror = settle;
+                        document.body.appendChild(tag);
+                    } catch (e) { settle(); }
+                    setTimeout(settle, 20000);
+                }
+
+                // DOMContentLoaded waits for the deferred engine, and not for
+                // the splash image the export would wait for on load.
+                document.addEventListener('DOMContentLoaded', function () {
+                    if (franchise && !setupData) {
+                        launchFailed(new Error('Missing franchise matchup'));
+                        return;
+                    }
+                    loadEngine(function () {
+                        try {
+                            if (typeof window.GameMaker_Init !== 'function') throw new Error('Game engine unavailable');
+                            // Keep Retro Bowl achievements off inside the embedded game.
+                            try {
+                                if (typeof window._J2 === 'function') window._J2 = function () {};
+                            } catch (e) {}
+                            configureRetroBowl();
+                            installTuning();
+                            keepAudioReady();
+                            window.GameMaker_Init();
+                            keepAudioReady();
+                            // the clock starts now that the engine is here:
+                            // the download and parse of the engine do not
+                            // count against the start-up
+                            started = true;
+                            advance('boot');
+                            window.setTimeout(keepAudioReady, 0);
+                            window.setTimeout(keepAudioReady, 100);
+                        } catch (error) {
+                            launchFailed(error);
+                        }
+                    });
+                });
+            }());
+        </script>
+    </body>
+</html>

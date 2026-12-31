@@ -1,0 +1,144 @@
+/* ============================================================
+   Football Dynasty — Base tokens, reset, typography
+   ============================================================ */
+
+:root {
+  --bg:        #070a12;
+  --bg-deep:   #04060c;
+  --bg-2:      #0b1120;
+  --panel:     #101a29;
+  --panel-2:   #162234;
+  --panel-3:   #1c2b41;
+  --line:      #1e2c40;
+  --line-2:    #2b3d57;
+  --line-3:    #3c5273;
+
+  --text:      #e9eff8;
+  --text-2:    #b3c1d6;
+  --muted:     #8397b3;
+  --dim:       #5d7089;
+
+  --accent:    #3b82f6;
+  --accent-2:  #8b5cf6;
+  --good:      #22c55e;
+  --warn:      #f59e0b;
+  --bad:       #ef4444;
+  --gold:      #e8b93f;
+
+  /* club theme: overwritten with the franchise's colours */
+  --team-1:    #1d4ed8;
+  --team-2:    #cbd5e1;
+  --team-3:    #f59e0b;
+  --brand:     #3b82f6;
+  --brand-2:   #1d4ed8;
+  --brand-ink: #ffffff;
+  --brand-soft: rgba(59,130,246,.14);
+
+  --radius:    16px;
+  --radius-sm: 10px;
+  --radius-lg: 22px;
+
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --shadow-1: 0 1px 2px rgba(0,0,0,.4);
+  --shadow-2: 0 8px 24px rgba(0,0,0,.45);
+  --shadow-3: 0 18px 48px rgba(0,0,0,.6);
+
+  --nav-h: 0px;
+  --rail-w: 160px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0; padding: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: none;
+}
+
+body { overflow: hidden; }
+
+#app { height: 100%; }
+
+button, input, select, textarea {
+  font-family: inherit; font-size: inherit; color: inherit;
+}
+button { cursor: pointer; border: none; background: none; padding: 0; }
+
+h1, h2, h3, h4, h5 { margin: 0; font-weight: 750; letter-spacing: -.01em; }
+
+a { color: var(--accent); text-decoration: none; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--line-3); }
+
+/* ---------- typography helpers ---------- */
+.eyebrow {
+  font-size: 10.5px; font-weight: 800; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--dim);
+}
+.eyebrow.accent { color: var(--accent); }
+.display {
+  font-weight: 800; letter-spacing: -.02em; line-height: 1.05;
+}
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.num  { font-family: var(--mono); font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.muted { color: var(--muted); }
+.dim   { color: var(--dim); }
+.tiny  { font-size: 11px; }
+.small { font-size: 12.5px; }
+.up    { text-transform: uppercase; letter-spacing: .06em; }
+.pos   { color: var(--good); }
+.neg   { color: var(--bad); }
+.center { text-align: center; }
+.right  { text-align: right; }
+.nowrap { white-space: nowrap; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- animations ---------- */
+@keyframes fadeUp {
+  from { transform: translateY(10px); }
+  to   { transform: translateY(0); }
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes popIn {
+  0%   { opacity: 0; transform: scale(.94); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+@keyframes shimmer {
+  0% { background-position: -300px 0; }
+  100% { background-position: 300px 0; }
+}
+@keyframes pulseGlow {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+
+.anim-in  { animation: fadeUp .34s cubic-bezier(.2,.7,.3,1); }
+.anim-fade{ animation: fadeIn .3s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
